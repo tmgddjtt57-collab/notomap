@@ -66,34 +66,38 @@ async function openInstagram(state, rows) {
   if (!secret) return null;
   const key = fingerprint(secret);
   if (state.instagram?.key !== key) state.instagram = { key, renewedAt: new Date(now).toISOString(), token: null };
-  let token = (state.instagram.token && unseal(state.instagram.token, secret)) || secret;
+  const id = (env.INSTAGRAM_ID || "").replace(/\D/g, "");
+  const token = (state.instagram.token && unseal(state.instagram.token, secret)) || secret;
   mask(token);
 
-  let name;
+  let account;
   try {
-    name = await instagram.whoAmI(token);
+    account = await instagram.connect(token, id);
   } catch (e) {
     /* 延ばした鍵が使えなくなっていたら、登録されている鍵でやり直す */
     if (!(e instanceof ConnectionError) || token === secret) throw e;
-    token = secret;
     state.instagram.token = null;
-    name = await instagram.whoAmI(token);
+    account = await instagram.connect(secret, id);
   }
 
+  /* 延ばす必要のない鍵でも、控えの日付は週に1回書き換える。
+     GitHub は、60日のあいだ何も更新がないと定期実行を止めてしまうため。 */
   if (mode !== "check" && now - Date.parse(state.instagram.renewedAt) >= 7 * DAY) {
     try {
-      token = await instagram.renew(token);
-      mask(token);
-      state.instagram = { key, renewedAt: new Date(now).toISOString(), token: seal(token, secret) };
+      account.token = await instagram.renew(account.token);
+      mask(account.token);
+      state.instagram = { key, renewedAt: new Date(now).toISOString(), token: account.token === secret ? null : seal(account.token, secret) };
     } catch (e) {
       later.push(`Instagram の鍵の期限を延ばせませんでした（${e.message}）`);
     }
   }
 
+  /* 新しい作品がなく、もう載せた作品の並ぶところまで来たら、そこで読むのをやめる */
   const seen = new Set(rows.flatMap((p) => numbersIn(bodyOf(p))));
-  const isNew = (p) => numbersIn(p.caption).some((n) => n > state.baseline && !seen.has(n) && !state.works[n]);
-  const posts = await instagram.readPosts(token, (page) => mode === "import" && !page.some(isNew));
-  return { name, posts };
+  const isDone = (n) => n <= state.baseline || seen.has(n) || !!state.works[n];
+  const reached = (page) => { const all = page.flatMap((p) => numbersIn(p.caption)); return all.length > 0 && all.every(isDone); };
+  const posts = await instagram.readPosts(account, (page) => mode === "import" && reached(page));
+  return { name: account.name, posts };
 }
 
 async function openSlack(state, rows) {
@@ -381,7 +385,8 @@ async function check({ rows, state, before, ig, feed, official }) {
   }
   if (feed) {
     const { channels } = feed.slack;
-    say(`**Slack** つながりました。招待されているチャンネル ${channels.length}、作品の投稿 ${feed.items.length} 件`);
+    const pictured = feed.messages.filter((m) => m.images.length).length;
+    say(`**Slack** つながりました。招待されているチャンネル ${channels.length}、最近${config.slackDays}日の投稿 ${feed.messages.length} 件（写真つき ${pictured} 件）のうち、Archive 番号のある作品 ${feed.items.length} 件`);
     if (!channels.length) broken.push("Slack: 取り込み係がどのチャンネルにも招待されていません。作品が届くチャンネルで「/invite @notomap」と送ってください。");
     const image = feed.messages.flatMap((m) => m.images).at(-1);
     if (image) await feed.slack.download(image.small).catch((e) => note("Slack", e));

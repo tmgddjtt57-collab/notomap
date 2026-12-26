@@ -30,9 +30,6 @@ jobs:
   import:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      INSTAGRAM_TOKEN: ${{ secrets.INSTAGRAM_TOKEN }}
-      SLACK_TOKEN: ${{ secrets.SLACK_TOKEN }}
     steps:
       - name: 地図のデータを取り出す
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -45,8 +42,10 @@ jobs:
 
       - name: 動かしてよいか確かめる
         id: gate
+        env:
+          HAS_KEY: ${{ secrets.INSTAGRAM_TOKEN != '' || secrets.SLACK_TOKEN != '' }}
         run: |
-          if [ -z "$INSTAGRAM_TOKEN$SLACK_TOKEN" ]; then
+          if [ "$HAS_KEY" != "true" ]; then
             echo "接続の鍵がまだ登録されていません。automation/README.md の手順で登録してください。" | tee -a "$GITHUB_STEP_SUMMARY"
           elif [ "$GITHUB_EVENT_NAME" = "schedule" ] && [ ! -f data/auto-import.json ]; then
             echo "まだ「取り込みを始める」が実行されていないので、何もしません。" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -71,5 +70,8 @@ jobs:
         if: steps.gate.outputs.go == 'true'
         env:
           MODE: ${{ inputs.mode }}
+          INSTAGRAM_TOKEN: ${{ secrets.INSTAGRAM_TOKEN }}
+          INSTAGRAM_ID: ${{ secrets.INSTAGRAM_ID }}
+          SLACK_TOKEN: ${{ secrets.SLACK_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
         run: node automation/run.mjs

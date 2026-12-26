@@ -79,10 +79,12 @@ export class World {
     w.posts = [];
     w.messages = [];
     w.files = new Map();
-    w.valid = new Set(["IGAA-first"]);
+    w.valid = new Set(["IGAA-first", "EAA-first"]);
+    w.meta = { names: { "17841400000000001": "notonooto" }, assigned: ["17841400000000001"], scopes: null };
     w.calls = [];
     w.said = [];
     w.fail = {};
+    w.renewals = 0;
     w.now = START;
     w.server = http.createServer((req, res) => w.serve(req, res).catch((e) => { res.statusCode = 500; res.end(String(e)); }));
     await new Promise((ok) => w.server.listen(0, "127.0.0.1", ok));
@@ -153,7 +155,7 @@ export class World {
     const env = {
       PATH: process.env.PATH, HOME: process.env.HOME, GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: mode ? "workflow_dispatch" : "schedule", GITHUB_TOKEN: "gh-token",
       INSTAGRAM_TOKEN: "IGAA-first", SLACK_TOKEN: "xoxb-first", MODE: mode, GITHUB_STEP_SUMMARY: summary, RETRY_MS: "5", TEST_NOW: String(this.now),
-      INSTAGRAM_API: `${this.base}/instagram`, SLACK_API: `${this.base}/slack`, GITHUB_API_URL: `${this.base}/github`, ...more,
+      INSTAGRAM_API: `${this.base}/instagram`, FACEBOOK_API: `${this.base}/facebook`, SLACK_API: `${this.base}/slack`, GITHUB_API_URL: `${this.base}/github`, ...more,
     };
     this.calls = [];
     const result = await new Promise((ok) => execFile(process.execPath, [path.join(dir, "automation/run.mjs")], { cwd: dir, env, maxBuffer: 1 << 26 }, (e, out, err) => ok({ code: e ? e.code ?? 1 : 0, out: out + err })));
@@ -189,13 +191,23 @@ export class World {
       if (this.fail.instagram) return json({ error: { code: 2, message: "temporary" } }, 500);
       const token = url.searchParams.get("access_token");
       if (!this.valid.has(token)) return json({ error: { code: 190, type: "OAuthException", message: `Error validating access token ${token}` } }, 400);
+      if (!token.startsWith("IG")) return json({ error: { code: 190, type: "OAuthException", message: "Cannot parse access token" } }, 400);
       if (url.pathname.endsWith("/me")) return json({ username: "notonooto", id: "1" });
-      if (url.pathname.endsWith("/refresh_access_token")) { const next = `IGAA-renewed-${this.valid.size}`; this.valid.add(next); return json({ access_token: next, expires_in: 5183944 }); }
-      const all = [...this.posts].sort((a, b) => b.timestamp.localeCompare(a.timestamp));
-      const from = Number(url.searchParams.get("after") || 0);
-      const limit = this.pageSize || Number(url.searchParams.get("limit"));
-      const more = from + limit < all.length;
-      return json({ data: all.slice(from, from + limit), paging: { cursors: { after: String(from + limit) }, ...(more && { next: "yes" }) } });
+      if (url.pathname.endsWith("/refresh_access_token")) { const next = `IGAA-renewed-${++this.renewals}`; this.valid.add(next); return json({ access_token: next, expires_in: 5183944 }); }
+      return json(this.media(url));
+    }
+
+    /* 統合ログインの問い合わせ先。me は取り込み係のことで、アカウントは番号で指す */
+    if (url.pathname.startsWith("/facebook/")) {
+      const token = url.searchParams.get("access_token");
+      if (!this.valid.has(token) || !token.startsWith("EAA")) return json({ error: { code: 190, type: "OAuthException", message: `Error validating access token ${token}` } }, 400);
+      const denied = () => json({ error: { code: 100, error_subcode: 33, type: "GraphMethodException", message: "Unsupported get request" } }, 400);
+      const [id, edge] = url.pathname.slice(10).split("/");
+      if (edge === "assigned_instagram_accounts") return this.meta.assigned ? json({ data: this.meta.assigned.map((x) => ({ id: x })) }) : denied();
+      if (edge === "accounts") return json({ data: [] });
+      if (id === "debug_token") return this.meta.scopes ? json({ data: { granular_scopes: this.meta.scopes } }) : denied();
+      if (!this.meta.names[id]) return denied();
+      return json(edge === "media" ? this.media(url) : { id, username: this.meta.names[id] });
     }
 
     if (url.pathname.startsWith("/slack/")) {
@@ -208,6 +220,14 @@ export class World {
       return json(this.slackCall(url.pathname.slice(7), body));
     }
     return json({}, 404);
+  }
+
+  media(url) {
+    const all = [...this.posts].sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+    const from = Number(url.searchParams.get("after") || 0);
+    const limit = this.pageSize || Number(url.searchParams.get("limit"));
+    const more = from + limit < all.length;
+    return { data: all.slice(from, from + limit), paging: { cursors: { after: String(from + limit) }, ...(more && { next: "yes" }) } };
   }
 
   slackCall(method, p) {

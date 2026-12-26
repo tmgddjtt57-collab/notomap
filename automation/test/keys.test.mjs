@@ -55,6 +55,17 @@ test("鍵が切れたら、Slack で1回だけ知らせ、毎回の失敗メー�
   assert.equal(w.said.filter((s) => /止まっています/.test(s.text)).length, 2, "直ったあとにまた切れたら、もう一度知らせる");
 });
 
+test("作品でない投稿が続いていても、その先の新しい作品を見落とさない", async () => {
+  await w.instagram("9147", caption(147), await picture(147), w.now - 9 * HOUR);
+  await w.instagram("9148", caption(148), await picture(148), w.now - 8 * HOUR);
+  for (let i = 0; i < 5; i++) await w.instagram(`80${i}`, `お知らせ${i}`, await picture(i), w.now - i * HOUR);
+  w.pageSize = 2;
+  await w.run();
+  assert.equal(w.find(148).length, 1);
+  await w.run();
+  assert.equal(w.calls.filter((c) => c.endsWith("/media")).length, 3, "載せたあとは、載せた作品のところで読むのをやめる");
+});
+
 test("Slack が一時的に読めないときは、載せるのを次の回に延ばす", async () => {
   await w.run();
   const photo = await picture(148, 900, 1600);
