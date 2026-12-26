@@ -57,3 +57,17 @@ test("雑談や写真だけの投稿には反応しない", async () => {
   await next();
   assert.equal(w.marksOf(a) + w.marksOf(b) + w.marksOf(c), "");
 });
+
+test("そのままでは開けない写真（iPhone の HEIC など）は、Slack が作った控えを使う", async () => {
+  const photo = await picture(148, 1500, 2000);
+  const m = await w.slack(caption(148), photo);
+  const { id } = m.files[0];
+  w.files.set(`/slack/files/${id}/full`, ["image/heic", Buffer.from("ftypheic: not readable here")]);
+  w.files.set(`/slack/files/${id}/large`, ["image/jpeg", await sharp(photo).resize(1024, 1024, { fit: "inside" }).jpeg().toBuffer()]);
+  Object.assign(m.files[0], { name: "IMG_0148.HEIC", mimetype: "image/heic", thumb_1024: `${w.base}/slack/files/${id}/large` });
+  w.react(m, "world_map");
+  const r = await w.run();
+  assert.equal(r.code, 0, r.out);
+  const { width, height } = await sharp(w.show(w.find(148)[0].photos[0].path)).metadata();
+  assert.deepEqual([width, height], [768, 1024]);
+});

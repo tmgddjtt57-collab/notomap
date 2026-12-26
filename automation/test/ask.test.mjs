@@ -34,15 +34,15 @@ test("Instagram に座標がなくても、Slack に書いてあれば使う", a
   assert.equal(w.find(153)[0].locationText, "37°26'09.6\"N 137°15'39.9\"E");
 });
 
-test("Slack に元の投稿がない相談は、チャンネルに1回だけ送る", async () => {
+test("Slack に元の投稿がない相談は、チャンネルに1通にまとめて、1回だけ送る", async () => {
   const n = w.said.length;
   await w.instagram("9154", caption(154, { coords: false }), await picture(154));
   await w.instagram("9155", caption(155).replace("136°53", "126°53"), await picture(155));
   await next();
   await next();
-  assert.equal(w.said.length, n + 2);
-  assert.ok(w.said.slice(n).every((s) => !s.thread));
-  assert.match(w.said.slice(n).map((s) => s.text).join(), /No\.154.*座標が見つかりません.*No\.155.*範囲の外/s);
+  assert.equal(w.said.length, n + 1);
+  assert.ok(!w.said[n].thread);
+  assert.match(w.said[n].text, /No\.154.*座標が見つかりません.*No\.155.*範囲の外/s);
   w.posts.find((p) => p.id === "9154").caption = caption(154);
   await next();
   assert.equal(w.find(154).length, 1, "本文を直せば載る");

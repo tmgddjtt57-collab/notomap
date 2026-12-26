@@ -338,12 +338,19 @@ async function main() {
   /* Slack に元の投稿がない作品の相談と、Instagram の鍵切れは、チャンネルに1回だけ知らせる */
   const news = [];
   if (feed?.slack.channels.length) {
-    const tell = (key, text) => { if (!state.told[key]) { state.told[key] = new Date(now).toISOString(); news.push(text); } };
-    official.problems.filter((p) => !p.partner).forEach((p) => tell(`${p.id}:${p.reason}`,
-      `Instagram の No.${p.n} を地図に載せられません。${REASONS[p.reason]}。Instagram の本文を直すか、地図の編集画面から手で載せてください。`));
+    const first = (key) => {
+      const fresh = !state.told[key];
+      if (fresh) state.told[key] = new Date(now).toISOString();
+      return fresh;
+    };
+    const lost = official.problems.filter((p) => !p.partner && first(`${p.id}:${p.reason}`));
+    if (lost.length) {
+      news.push(["Instagram に出た次の作品を、地図に載せられません。", ...lost.map((p) => `・No.${p.n} ${REASONS[p.reason]}`),
+        "Instagram の本文を直すか、地図の編集画面から手で載せてください。"].join("\n"));
+    }
     const cut = broken.find((b) => b.startsWith("Instagram:"));
-    if (cut) tell("instagram-key", `地図の自動取り込みが止まっています。${cut.slice(11)}`);
-    else if (ig) delete state.told["instagram-key"];
+    if (cut && first("instagram-key")) news.push(`地図の自動取り込みが止まっています。${cut.slice(11)}`);
+    if (ig) delete state.told["instagram-key"];
   }
 
   const { sha, landed } = await save(made, state, before);
