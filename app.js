@@ -292,7 +292,7 @@ const I = {
     seeArt: "作品に戻る",
     worldFields: "原風景の写真・動画",
     sceneHint: "作品の画面に「原風景」として出ます。撮影日の違う写真を足すと、年月を切り替えて見られます。人の顔、車のナンバー、個人の家が分かる写真は避けてください。",
-    sceneKeep: "載るのは縮小した写真です。元の写真は別に保管してください。",
+    sceneKeep: "載るのは縮小した写真です。元の写真は別に保管してください。一度載せた写真は、あとで外しても GitHub の記録に残ります。",
     chooseScene: "原風景の写真を選ぶ",
     sceneDate: "原風景{index}の撮影日",
     removeScene: "原風景{index}を外す",
@@ -519,7 +519,7 @@ const I = {
     seeArt: "Back to the work",
     worldFields: "Photos of the scene, video",
     sceneHint: "Shown on the work's screen as “The scene”. Add photos from other dates to step through time. Avoid photos that show faces, number plates or private homes.",
-    sceneKeep: "A reduced copy is published. Keep the original photo elsewhere.",
+    sceneKeep: "A reduced copy is published. Keep the original photo elsewhere. A photo you have published stays in the GitHub history even after you remove it here.",
     chooseScene: "Choose photos of the scene",
     sceneDate: "Date of scene photo {index}",
     removeScene: "Remove scene photo {index}",
@@ -746,7 +746,7 @@ const I = {
     seeArt: "작품으로 돌아가기",
     worldFields: "원풍경 사진・영상",
     sceneHint: "작품 화면에 '원풍경'으로 표시됩니다. 촬영일이 다른 사진을 더하면 시기를 바꿔 볼 수 있습니다. 얼굴, 차량 번호, 개인 주택이 드러나는 사진은 피해 주세요.",
-    sceneKeep: "축소된 사진이 게시됩니다. 원본 사진은 따로 보관하세요.",
+    sceneKeep: "축소된 사진이 게시됩니다. 원본 사진은 따로 보관하세요. 한 번 게시한 사진은 나중에 빼더라도 GitHub 기록에 남습니다.",
     chooseScene: "원풍경 사진 선택",
     sceneDate: "원풍경 {index}의 촬영일",
     removeScene: "원풍경 {index} 빼기",
@@ -973,7 +973,7 @@ const I = {
     seeArt: "回到作品",
     worldFields: "原风景照片与视频",
     sceneHint: "会作为“原风景”显示在作品页面。添加不同日期的照片，就能切换年月观看。请避免使用能看出人脸、车牌或私人住宅的照片。",
-    sceneKeep: "发布的是缩小后的照片，请另行保存原图。",
+    sceneKeep: "发布的是缩小后的照片，请另行保存原图。照片一旦发布，之后即使移除也会留在 GitHub 的记录中。",
     chooseScene: "选择原风景照片",
     sceneDate: "原风景{index}的拍摄日期",
     removeScene: "移除原风景{index}",
@@ -1618,9 +1618,9 @@ function closeDetail() {
   icons();
   syncUrl();
   const card = S.fromList && E.spotList.querySelector(`[data-action="select"][data-id="${CSS.escape(id)}"]`);
-  const back = card || S.markers.get(id)?.getElement();
+  const back = card || S.markers.get(id)?.getElement() || $("map");
   if (narrow()) showAt(card || $("map"), "center");
-  back?.focus({ preventScroll: narrow() });
+  back.focus({ preventScroll: narrow() });
 }
 
 /* 作品の場所を地図の真ん中に出す。詳細の欄が開いて地図が狭くなったあとに呼ぶ */
@@ -2243,6 +2243,7 @@ async function scenesChanged() {
       continue;
     }
     const ex = await readExif(file).catch(() => null);
+    if (scenes !== S.scenes) return URL.revokeObjectURL(preview);
     scenes.push({ file, preview, takenAt: ex?.taken || "", heading: ex?.heading });
     /* 絵には撮影地点が残らないので、原風景の写真から補う */
     if (valid(ex?.lat, ex?.lng) && !E.locationInfo.value.trim()) {
@@ -4132,7 +4133,7 @@ function pickedClick(ev) {
 function startPicking() {
   document.body.classList.add("picking-works");
   showAt(E.findBlock, "start");
-  E.searchInput.focus({ preventScroll: true });
+  E.findBlock.focus({ preventScroll: true }); /* 検索欄に入れると、キーボードが出て一覧が隠れる */
 }
 
 function endPicking() {
