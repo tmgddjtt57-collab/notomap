@@ -725,6 +725,7 @@ const E = {};
 const S = {
   lang: store(LANG) || "ja",
   spots: [],
+  base: new Map(),   /* 最後に読み込んだ投稿の控え。保存のとき、変えた分を見分ける */
   drafts: [],        /* これから追加する写真 */
   keptPhotos: [],    /* 修正中、残す既存写真 */
   group: "all",
@@ -778,6 +779,7 @@ async function start() {
   initAnalytics();
   initMap();
   S.spots = localSpots();
+  markSynced(S.spots.filter((p) => !isLocalOnly(p)));
   render();
   await loadRemote();
   applyUrlSelection();
@@ -2238,6 +2240,7 @@ async function loadRemote() {
     if (!Array.isArray(j)) return;
     const remote = j.map(norm).filter(Boolean);
     S.spots = mergeSpots(remote, S.spots);
+    markSynced(remote);
     saveLocal();
   } catch (e) {
     console.warn("Remote data could not be loaded.", e);
@@ -2261,30 +2264,80 @@ function isLocalOnly(spot) {
   return !!spot?.localOnly || (spot?.photos || []).some((p) => String(p?.src || "").startsWith("data:"));
 }
 
+/* data/spots.json は、別の端末や自動取り込み(automation/)からも書き換わる。
+   画面を開いたときの一覧で丸ごと上書きすると、その間に増えた作品が消えてしまう。
+   そこで、最後に読み込んだ内容(S.base)と見比べて、この画面で変えた分だけを
+   最新の内容に重ねてから保存する。 */
 async function syncGh(message) {
-  const clean = [];
-  for (const spot of S.spots) {
-    const item = { ...spot };
-    delete item.localOnly;
-    delete item.artists;
-    delete item.topics;
-    delete item.archive;
-    item.photos = await persistPhotos(spot);
-    clean.push(item);
-  }
-  const cur = await getGh(DATA);
-  await putGh(DATA, b64(`${JSON.stringify(clean, null, 2)}\n`), message, cur?.sha || null, true);
-  S.spots = clean.map(norm).filter(Boolean);
+  const mine = [];
+  for (const spot of S.spots) mine.push({ ...bare(spot), photos: await persistPhotos(spot) });
+  let rows = mine;
+  await retryConflict(async () => {
+    const cur = await readPosts();
+    rows = cur ? overlay(cur.rows, mine) : mine;
+    await putGh(DATA, b64(`${JSON.stringify(rows, null, 2)}\n`), message, cur?.sha || null, true);
+  });
+  S.spots = rows.map(norm).filter(Boolean);
+  markSynced(S.spots);
   saveLocal();
-  await publishFeeds(clean).catch((e) => console.warn("feed", e));
+  await publishFeeds(rows).catch((e) => console.warn("feed", e));
+}
+
+/* 画面のためだけに付けている項目を外した、保存用の形 */
+function bare(spot) {
+  const { localOnly, artists, topics, archive, ...rest } = spot;
+  return rest;
+}
+
+function markSynced(rows) {
+  S.base = new Map(rows.map((p) => [p.id, JSON.stringify(bare(p))]));
+}
+
+function overlay(remote, mine) {
+  const changed = (p) => S.base.get(p.id) !== JSON.stringify(p);
+  const own = new Map(mine.map((p) => [p.id, p]));
+  const there = new Set(remote.map((p) => p?.id));
+  const at = (p) => Date.parse(p?.updatedAt || p?.createdAt || "") || 0;
+  return [
+    /* ここで増やした投稿。裏で消された投稿は、ここで直していたときだけ残す */
+    ...mine.filter((p) => !there.has(p.id) && changed(p)),
+    /* S.base にあって手元に無いのは、ここで消した投稿。S.base に無いのは裏で増えた投稿 */
+    ...remote.filter((p) => own.has(p?.id) || !S.base.has(p?.id))
+      .map((p) => { const o = own.get(p?.id); return o && changed(o) ? o : p; }),
+  ].sort((a, b) => at(b) - at(a));
+}
+
+async function readPosts() {
+  const cur = await getGh(DATA);
+  if (!cur) return null;
+  /* 1MB を超えたファイルは中身が付いてこないので、別の窓口から読む */
+  const { content } = cur.content ? cur : await callGh(`git/blobs/${cur.sha}`);
+  const bytes = Uint8Array.from(atob(content.replace(/\s/g, "")), (c) => c.charCodeAt(0));
+  const rows = JSON.parse(new TextDecoder().decode(bytes));
+  if (!Array.isArray(rows)) throw new Error(DATA);
+  return { rows, sha: cur.sha };
+}
+
+/* ほかの保存と同じ瞬間に重なると 409 が返る。少し待って、最新の内容からやり直す。 */
+async function retryConflict(work) {
+  for (let tries = 1; ; tries++) {
+    try {
+      return await work();
+    } catch (e) {
+      if (e.status !== 409 || tries >= 6) throw e;
+      await new Promise((ok) => setTimeout(ok, 400 * tries));
+    }
+  }
 }
 
 /* 投稿を保存するたびに sitemap.xml と feed.xml も更新する。
    静的サイトなので、ここで書かないと新着が検索・購読に載らない。 */
 async function publishFeeds(rows) {
   for (const [path, text] of feedFiles(rows)) {
-    const cur = await getGh(path).catch(() => null);
-    await putGh(path, b64(text), "Update Noto map feeds", cur?.sha || null, true);
+    await retryConflict(async () => {
+      const cur = await getGh(path).catch(() => null);
+      await putGh(path, b64(text), "Update Noto map feeds", cur?.sha || null, true);
+    });
   }
 }
 
@@ -2341,7 +2394,7 @@ async function uploadDataPhoto(dataUrl, spotId, index, alt) {
   if (parts.length < 2) return { src: dataUrl, alt };
   const ext = parts[0].includes("png") ? "png" : parts[0].includes("webp") ? "webp" : "jpg";
   const path = `${MEDIA}/${Date.now()}-${spotId}-${index + 1}-${slug(alt)}.${ext}`;
-  await putGh(path, parts.slice(1).join(","), `Add Noto map photo ${spotId}`, null, true);
+  await retryConflict(() => putGh(path, parts.slice(1).join(","), `Add Noto map photo ${spotId}`, null, true));
   return { src: raw(path), alt, path };
 }
 
@@ -2349,7 +2402,7 @@ async function makePhoto(file, spotId, index) {
   if (!ghReady()) throw new Error(tr("syncRequired"));
   const p = await prepImage(file);
   const path = `${MEDIA}/${Date.now()}-${spotId}-${index + 1}-${slug(file.name)}.${p.ext}`;
-  await putGh(path, p.base64, `Add Noto map photo ${spotId}`, null, true);
+  await retryConflict(() => putGh(path, p.base64, `Add Noto map photo ${spotId}`, null, true));
   return { src: raw(path), alt: file.name, path };
 }
 
@@ -2387,9 +2440,14 @@ function readDataUrl(file) {
 }
 
 async function getGh(path) {
+  return callGh(`contents/${path}?ref=${encodeURIComponent(ghCfg().branch)}`);
+}
+
+/* GitHub は応答を60秒使い回してよいと返してくる。続けて保存すると古い内容に
+   重ねてしまうので、必ず取りに行く。 */
+async function callGh(path) {
   const c = ghCfg();
-  const r = await fetch(`https://api.github.com/repos/${c.repo}/contents/${path}?ref=${encodeURIComponent(c.branch)}`,
-    { headers: ghHeaders(c.token) });
+  const r = await fetch(`https://api.github.com/repos/${c.repo}/${path}`, { headers: ghHeaders(c.token), cache: "no-store" });
   if (r.status === 404) return null;
   if (!r.ok) throw await ghFail(r);
   return r.json();
@@ -2414,7 +2472,7 @@ async function ghFail(r) {
     sessionStorage.removeItem(GHTOKEN);
     return new Error(tr("tokenInvalid"));
   }
-  return new Error(`${r.status} ${r.statusText} ${body}`.trim());
+  return Object.assign(new Error(`${r.status} ${r.statusText} ${body}`.trim()), { status: r.status });
 }
 
 function ghHeaders(token) {
