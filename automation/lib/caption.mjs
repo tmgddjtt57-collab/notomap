@@ -11,7 +11,9 @@
      Archive 147
      #タグ …                                                                     */
 
-const NUMBER = /(?:archive|アーカイブ)\s*(?:no\.?|№|#|:|\.)?\s*(\d{1,4})(?!\d)/gi;
+const NUMBER = "(?:archive|アーカイブ)\\s*(?:no\\.?|№|#|:|\\.)?\\s*(\\d{1,4})(?!\\d)";
+const NUMBER_LINE = new RegExp(`^\\s*${NUMBER}\\s*(?:#.*)?$`, "gim"); /* 番号だけの行 */
+const NUMBER_ANY = new RegExp(NUMBER, "gi");
 const RELEASE = /^\s*公開(?:予定)?日\s*[:：]?\s*(?:(\d{4})\s*[-/.年]\s*)?(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*日?(?:\s*(?:\([^)]*\)|（[^）]*）))?(?:\s*(\d{1,2})\s*[:時]\s*(\d{2})?\s*分?)?\s*$/;
 
 /* 見えない文字と、Instagram で改行の代わりに使われる記号だけの行を取り除く */
@@ -27,9 +29,12 @@ export function clean(text) {
     .trim();
 }
 
+/* 作品番号。番号だけの行があればそれを、なければ文中の「Archive 148」を読む。
+   「Archive 12 の続き」のように、ほかの作品に触れた文を番号と取り違えないため。 */
 export function numbersIn(text) {
   const s = String(text || "").normalize("NFKC");
-  return [...new Set([...s.matchAll(NUMBER)].map((m) => Number(m[1])))];
+  const lines = [...s.matchAll(NUMBER_LINE)];
+  return [...new Set((lines.length ? lines : [...s.matchAll(NUMBER_ANY)]).map((m) => Number(m[1])))];
 }
 
 /* 1つの文章に複数の作品が書かれていたら、作品ごとに分ける。
@@ -39,7 +44,9 @@ export function splitWorks(text) {
   const body = clean(text);
   if (numbersIn(body).length <= 1) return body ? [body] : [];
   const lines = body.split("\n");
-  const marks = lines.map((l, i) => (numbersIn(l).length ? i : -1)).filter((i) => i >= 0);
+  const isMark = (l) => new RegExp(NUMBER_LINE.source, "i").test(l.normalize("NFKC"));
+  const marks = lines.map((l, i) => (isMark(l) ? i : -1)).filter((i) => i >= 0);
+  if (!marks.length) return [body];
   const leads = lines.slice(0, marks[0]).some((l) => l.trim());
   const cuts = [];
   for (let k = 1; k < marks.length; k++) {
@@ -94,7 +101,8 @@ function findTitle(body, name) {
   const head = [];
   for (const raw of body.split("\n")) {
     const l = raw.trim();
-    if (!l) { if (head.length) break; else continue; }
+    if (!head.length && (!l || numbersIn(l).length)) continue; /* 空行と、先頭に書かれた番号は飛ばす */
+    if (!l) break;
     if (/[【［]/.test(l) || l.startsWith("#") || numbersIn(l).length || /\d\s*[°º]/.test(l)) break;
     head.push(l);
   }
@@ -157,11 +165,20 @@ function pairs(text) {
 
 const plain = (s) => String(s || "").normalize("NFKC").toLowerCase().replace(/[\s\p{P}\p{S}]/gu, "");
 
-/* 作品名が同じか、文章がおおむね重なっていれば同じ作品とみなす */
-export function sameWork(a, b) {
+const sameName = (a, b) => {
   const x = findName(clean(a));
   const y = findName(clean(b));
-  if (plain(x.ja) && plain(x.ja) === plain(y.ja)) return true;
-  if (plain(x.en) && plain(x.en) === plain(y.en)) return true;
-  return likeText(a, b) >= 0.7;
+  return (!!plain(x.ja) && plain(x.ja) === plain(y.ja)) || (!!plain(x.en) && plain(x.en) === plain(y.en));
+};
+
+/* 番号が同じ2つが、同じ作品だと言えるか。作品名が同じか、文章がおおむね重なっていればよい。
+   どちらかに本文らしい本文がなければ（「Archive 148」と写真だけ、など）番号を信じる。 */
+export function agree(a, b) {
+  return pairs(a).size < 4 || pairs(b).size < 4 || sameName(a, b) || likeText(a, b) >= 0.7;
+}
+
+/* 番号が違っても、同じ作品だと言えるか。番号の付け替えを見つけるためのもの。
+   似た言葉で書かれた連作を取り違えないよう、作品名も文章もほぼ同じときに限る。 */
+export function identical(a, b) {
+  return sameName(a, b) && likeText(a, b) >= 0.9;
 }
