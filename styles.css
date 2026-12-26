@@ -528,6 +528,8 @@ body.detail-open .workspace { grid-template-columns: minmax(280px, 330px) minmax
 
 .intro { display: grid; gap: 7px; }
 .intro h2 { font-size: 1.08rem; }
+/* 「風景に／は、」のように言葉の途中で折り返さない。読点で折り返し、入りきらないときだけ途中で切る */
+.intro h2, .show-title, .show-name { word-break: keep-all; overflow-wrap: anywhere; }
 .intro-copy { margin: 0; color: var(--ink-2); font-size: 0.88rem; }
 
 .block { display: grid; gap: 10px; align-content: start; }
@@ -614,6 +616,7 @@ body.detail-open .workspace { grid-template-columns: minmax(280px, 330px) minmax
 }
 
 .card-thumb {
+  position: relative;
   display: block;
   width: 78px;
   height: 78px;
@@ -699,6 +702,10 @@ body.picking #map { cursor: crosshair; }
 .marker-frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .marker-frame.is-empty { display: grid; place-items: center; color: var(--brand-ink); }
 .marker-frame.is-empty svg { width: 20px; height: 20px; }
+/* Leaflet は印の中の画像を width: auto にするので、それより強く指定する。
+   負けると、縦長の絵が枠の途中で切れて下地の色が帯になって見える */
+.leaflet-container .leaflet-marker-pane .marker-frame img,
+.leaflet-container .leaflet-marker-pane .cluster-frame img { width: 100%; }
 .marker.is-active .marker-frame { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent), 0 4px 12px rgba(16, 25, 34, 0.4); }
 
 /* ---- まとめ表示（クラスター） ----
@@ -839,12 +846,12 @@ body.picking #map { cursor: crosshair; }
   border-left: 1px solid var(--line-strong);
   box-shadow: var(--shadow-2);
 }
-body.editor-open .editor { display: flex; }
+body.editor-open #editorPanel, body.curating #showPanel { display: flex; }
 
 .editor-head { display: flex; flex: 0 0 auto; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 .editor-head h2 { font-size: 1.08rem; }
 
-#spotForm { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+#spotForm, #showForm { display: flex; flex-direction: column; min-height: 0; flex: 1; }
 
 /* 入力欄だけがスクロールし、保存・削除は常に見える */
 .form-body {
@@ -889,6 +896,22 @@ body.editor-open .editor { display: flex; }
   background: var(--surface-2);
 }
 .form-actions .button { flex: 1 1 auto; }
+
+/* 入力の不足や保存の失敗を、保存ボタンのすぐ上に出す。
+   地図の上の表示は編集パネルの下に隠れることがあるので、開いている間はこちらだけにする */
+.form-status {
+  flex: 0 0 auto;
+  margin: 12px 0 0;
+  padding: 10px 13px;
+  border-radius: var(--radius-sm);
+  background: var(--ink);
+  color: var(--ground);
+  font-size: 0.86rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.form-status:empty { display: none; }
+body.editor-open:not(.picking) .map-status, body.curating .map-status { opacity: 0; }
 
 /* -------- 写真の管理 -------- */
 
@@ -1096,6 +1119,145 @@ body.view-grid .card-tools { padding: 0 10px 10px; }
 }
 .check input { width: 1.4rem; height: 1.4rem; min-height: 0; flex: 0 0 auto; accent-color: var(--brand); }
 
+/* ========================= 企画展 ========================= */
+
+/* 表紙は出品作品の最初の4点を組む。1点の写真を出す作品カードと見分けがつくように */
+.show-list { display: grid; gap: 8px; }
+.show-list:empty { display: none; }
+.show-card {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  text-align: left;
+  cursor: pointer;
+}
+.show-card:hover { border-color: var(--brand); }
+.show-cover {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  width: 64px;
+  height: 64px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+}
+.show-cover img { width: 100%; height: 100%; min-height: 0; object-fit: cover; display: block; }
+.show-cover img:only-child { grid-area: 1 / 1 / 3 / 3; }
+.show-text { display: grid; gap: 3px; min-width: 0; }
+.show-name { font-size: 0.94rem; font-weight: 700; line-height: 1.45; }
+.show-meta { margin: 0; color: var(--ink-2); font-size: 0.8rem; }
+
+/* 開いている企画展。美術館の紹介と検索をしまい、この展覧会の入口にする */
+.show-open { display: grid; gap: 8px; scroll-margin-top: calc(var(--header-h) + 8px); }
+.show-back { display: inline-flex; align-items: center; justify-self: start; gap: 6px; }
+.show-back svg { width: 1.1em; height: 1.1em; }
+.show-title { font-size: 1.24rem; }
+.show-title:focus-visible { outline-offset: 4px; }
+.show-about { margin: 0 0 6px; color: var(--ink-2); font-size: 0.9rem; white-space: pre-line; }
+body.in-show .intro, body.in-show #findBlock, body.in-show .list-tools .select-wrap { display: none; }
+
+/* 鑑賞する順番 */
+.order {
+  display: grid;
+  place-items: center;
+  min-width: 1.6rem;
+  height: 1.6rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: var(--brand);
+  color: var(--brand-ink);
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.card-thumb .order { position: absolute; top: 4px; left: 4px; box-shadow: 0 0 0 2px var(--surface); }
+.marker { position: relative; }
+.marker .order { position: absolute; top: -7px; left: -3px; min-width: 24px; height: 24px; font-size: 13px; box-shadow: 0 0 0 2px var(--surface); }
+
+/* 地図の色は配色の設定で変わらないので、道筋の色も決め打ちにする。航空写真の上でも見えるよう白で縁取る */
+.leaflet-overlay-pane { transition: opacity 0.2s; }
+body.flying .leaflet-overlay-pane { opacity: 0; }
+/* 選んでいる最中は、選んだ作品と道筋だけをはっきり見せる */
+body.curating .marker:not(.is-ordered), body.curating .cluster { opacity: 0.5; }
+.trail-base { stroke: #fff; stroke-opacity: 0.85; }
+.trail { stroke: #124a6b; stroke-opacity: 1; }
+
+.picked-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.picked {
+  display: grid;
+  grid-template-columns: auto 44px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.picked .near-thumb { width: 44px; height: 44px; }
+.picked-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 0.84rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.picked-tools { display: flex; gap: 4px; }
+
+/* 狭い画面で作品を選んでいる間、画面の下に残す帯 */
+.narrow-only, .pick-bar { display: none; }
+
+/* ========================= 作品・原風景・音・現地 ========================= */
+
+.worlds { margin-bottom: 10px; }
+.world-en { color: var(--ink-3); font-size: 0.68rem; letter-spacing: 0.08em; }
+.segment[aria-pressed="true"] .world-en { color: inherit; }
+
+.stage > * { animation: stage-in 0.25s ease; }
+@keyframes stage-in { from { opacity: 0; } to { opacity: 1; } }
+.stage .detail-gallery { margin-bottom: 10px; }
+.stage-note { display: flex; align-items: center; gap: 6px; margin: 0 0 12px; color: var(--ink-2); font-size: 0.86rem; }
+.stage-note svg { flex: 0 0 auto; width: 1.1em; height: 1.1em; color: var(--ink-3); }
+.stage-note a { display: inline-flex; align-items: center; min-height: var(--tap); color: var(--brand); font-weight: 700; }
+.stage-video { margin-bottom: 4px; }
+.stage-video iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: var(--radius-sm); background: var(--surface-3); }
+.stage-visit { display: grid; gap: 10px; margin-bottom: 14px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.stage-visit .value { margin: 0; font-family: var(--mono); font-size: 0.84rem; overflow-wrap: anywhere; }
+.stage-visit .stage-note { margin: 0; }
+.times { margin-bottom: 12px; }
+
+.scene-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.scene-item { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.scene-item img { width: 72px; height: 72px; object-fit: cover; border-radius: var(--radius-sm); background: var(--surface-3); }
+.scene-fields { display: grid; gap: 4px; }
+
+/* ========================= 作品データの点検 ========================= */
+
+#checkSummary { margin: 0; font-weight: 700; }
+.check-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.check-list:empty { display: none; }
+.check-item {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  font-size: 0.88rem;
+}
+.check-item .near-text { align-content: start; }
+.check-item .row { grid-column: 1 / -1; }
+.check-item .button { flex: 1 1 auto; }
+
 /* ========================= 重ねる層 ========================= */
 
 .modal {
@@ -1182,6 +1344,7 @@ body.modal-open { overflow: hidden; }
   flex-wrap: wrap;
 }
 .lightbox-pos { color: #fff; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.lightbox-swap { justify-self: center; }
 
 /* 地図の表示切替（Leaflet の部品） */
 .leaflet-control-layers {
@@ -1199,6 +1362,16 @@ body.modal-open { overflow: hidden; }
 body.is-viewer .editor-only { display: none !important; }
 
 /* ========================= 画面幅 ========================= */
+
+/* 編集パネルを開いている間は、その幅だけ地図を狭める。
+   重ねたままだと、地図の右半分がパネルの下に隠れて場所を選べない */
+@media (min-width: 1081px) {
+  body.editor-open .workspace, body.curating .workspace {
+    grid-template-columns: minmax(280px, 330px) minmax(0, 1fr);
+    padding-right: 430px;
+  }
+  body.editor-open .detail { display: none; }
+}
 
 @media (max-width: 1080px) {
   .workspace, body.detail-open .workspace { grid-template-columns: minmax(270px, 320px) minmax(0, 1fr); }
@@ -1251,6 +1424,28 @@ body.is-viewer .editor-only { display: none !important; }
   }
 
   .detail-gallery { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+
+  /* 企画展の作品を選んでいる間は、編集パネルをたたんで一覧を見せる */
+  .narrow-only { display: inline-flex; }
+  #findBlock { scroll-margin-top: calc(var(--header-h) + 8px); }
+  body.picking-works #showPanel, body.picking #editorPanel { display: none; }
+  body.picking-works .side { padding-bottom: 6rem; }
+  body.picking-works .pick-bar {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: var(--z-panel);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line-strong);
+    background: var(--surface);
+    box-shadow: var(--shadow-2);
+    font-weight: 700;
+  }
 }
 
 @media (max-width: 480px) {

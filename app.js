@@ -4,6 +4,7 @@
      4. 状態          5. 起動と結線      6. 表示
      7. 地図          8. 編集フォーム    9. 位置情報
     10. GitHub 連携  11. 共通処理    12. アクセス解析
+    13. 企画展       14. 作品データの点検
 */
 
 /* ============================ 1. 設定 ============================ */
@@ -12,6 +13,9 @@ const REPO = "tmgddjtt57-collab/notomap";
 const BRANCH = "main";
 const DATA = "data/spots.json";
 const MEDIA = "media/spots";
+const SCENES = "media/scenes";          /* 原風景の写真 */
+const SHOWS = "data/exhibitions.json";  /* 企画展 */
+const AREAS = "data/areas.json";        /* 市町の境界 */
 const PASS = "noto2026";
 
 /* Google アナリティクス(GA4)の測定ID。G-XXXXXXXXXX の形。公開しても問題のない値。
@@ -28,16 +32,20 @@ const THEME = "noto-no-oto-theme";
 const TEXTSIZE = "noto-no-oto-textsize";
 const VIEW = "noto-no-oto-view";
 const FORMDRAFT = "noto-no-oto-form-draft";
+const LS_SHOWS = "noto-no-oto-shows-v1";
+const SHOWDRAFT = "noto-no-oto-show-draft";
 const ANALYTICS = "noto-no-oto-analytics"; /* "off" なら測らない。編集者として使った端末も "off" にする */
 
 const MAX_SIDE = 1280;
 const JPEG_Q = 0.78;
 const NEAR_KM = 30; /* 座標から自治体を推定するときの上限距離 */
+const COAST_KM = 1.5; /* 海の上の座標を、いちばん近い市町のものとみなす距離 */
+const EDGE_KM = 0.3; /* 市境からこの距離までは、本文に書かれた市町を採る（境界データの粗さの分） */
 
 /* ======================== 2. 自治体データ ======================== */
 
-/* 能登地方12市町（河北郡の津幡町・内灘町を含む）+ 氷見市。
-   lat/lng は役所の位置で、本文に地名が無いときの推定に使う。
+/* 能登地方12市町（河北郡の津幡町・内灘町を含む）+ 氷見市 + 金沢市。
+   lat/lng は役所の位置で、境界のデータを読めないときの推定に使う。
    aliases は本文・ハッシュタグの表記ゆれと、判別できる地名。 */
 const MUNICIPAL = [
   { ja: "七尾市", en: "Nanao", ko: "나나오시", zh: "七尾市", lat: 37.0433, lng: 136.9676,
@@ -67,6 +75,8 @@ const MUNICIPAL = [
     aliases: ["能登町", "noto town", "nototown", "宇出津", "小木", "九十九湾", "恋路"] },
   { ja: "氷見市", en: "Himi", ko: "히미시", zh: "冰见市", lat: 36.8570, lng: 136.9876,
     aliases: ["氷見", "himi", "himi city", "himicity", "히미", "冰见"] },
+  { ja: "金沢市", en: "Kanazawa", ko: "가나자와시", zh: "金泽市", lat: 36.5613, lng: 136.6562,
+    aliases: ["金沢", "kanazawa"] },
 ];
 
 /* どの自治体にも当てはまらないときの既定 */
@@ -102,25 +112,25 @@ const I = {
     exportButton: "JSON を書き出す",
     importButton: "JSON を読み込む",
     regionEyebrow: "能登半島・氷見市",
-    regionTitle: "能登・氷見の風景をめぐるデジタル美術館",
-    regionCopy: "能登半島と氷見市の海、里山、集落、季節の色を写真と位置情報で記録し、世界の来訪者に紹介する地図です。",
+    regionTitle: "ここに収蔵された風景には、すべて住所がある。",
+    regionCopy: "能登と氷見を歩き、出会った風景を、美術史のさまざまな視点から描き直しました。すべての作品には、その原風景が存在します。",
     groups: "市区町村",
-    groupsHint: "市区町村を選ぶと、地図と一覧が絞り込まれます。",
+    groupsHint: "市区町村を選ぶと、地図と作品一覧が絞り込まれます。",
     all: "すべて",
-    photos: "写真",
-    photoCount: "{count}件",
+    photos: "収蔵作品",
+    photoCount: "{count}点",
     newPost: "新しく投稿",
     editorPanel: "編集パネル",
-    formTitle: "写真を地図に表示",
+    formTitle: "作品を地図に載せる",
     formTitleEdit: "投稿を修正",
     editingNotice: "「{title}」を修正しています。",
-    uploadPhoto: "写真",
-    choosePhoto: "写真を選ぶ（複数可）",
-    addPhoto: "写真を追加",
-    currentPhotos: "登録済みの写真",
-    newPhotos: "追加する写真",
+    uploadPhoto: "作品の画像",
+    choosePhoto: "作品の画像を選ぶ（複数可）",
+    addPhoto: "作品の画像を追加",
+    currentPhotos: "登録済みの画像",
+    newPhotos: "追加する画像",
     removePhoto: "{name}を削除",
-    photoRemoved: "写真を1枚外しました。保存すると反映されます。",
+    photoRemoved: "画像を1枚外しました。保存すると反映されます。",
     pasteImport: "貼り付けて自動入力",
     pastePlaceholder: "タイトル・説明・位置情報をまとめて貼り付け",
     applyPaste: "反映する",
@@ -143,7 +153,7 @@ const I = {
     cancelEdit: "修正をやめる",
     save: "地図に表示",
     saveEdit: "修正を保存",
-    detail: "写真の詳細",
+    detail: "作品の詳細",
     close: "閉じる",
     edit: "この投稿を修正",
     editShort: "修正",
@@ -165,11 +175,11 @@ const I = {
     postComplete: "投稿が完了しました。地図に反映しました。",
     updateComplete: "修正を保存しました。",
     postCompleteMany: "{count}件の投稿が完了しました。",
-    noPhotos: "まだ投稿がありません。",
-    noPreview: "写真を選ぶと、ここに表示されます。",
-    photoTitle: "写真{index}のタイトル",
-    photoDescription: "写真{index}の説明",
-    photoLocation: "写真{index}の位置情報",
+    noPhotos: "当てはまる作品がありません。",
+    noPreview: "画像を選ぶと、ここに表示されます。",
+    photoTitle: "作品{index}のタイトル",
+    photoDescription: "作品{index}の説明",
+    photoLocation: "作品{index}の位置情報",
     invalidLocation: "位置情報を確認してください。タイトルと位置情報は必須です。",
     saving: "GitHub に保存しています。",
     syncRequired: "全デバイスに保存するため、先に GitHub に接続してください。",
@@ -181,7 +191,7 @@ const I = {
     selected: "選択中",
     showMore: "続きを読む",
     showLess: "閉じる",
-    find: "さがす",
+    find: "作品を探す",
     search: "検索",
     searchPlaceholder: "題名・説明・地名・タグ",
     searchClear: "検索語を消す",
@@ -189,12 +199,12 @@ const I = {
     artists: "作家",
     clearFilters: "絞り込みを解除",
     sortBy: "並べ替え",
-    sortNew: "新しい順",
+    sortNew: "新着順",
     sortOld: "古い順",
     sortArchive: "Archive番号順",
     sortTitle: "題名順",
-    viewList: "一覧",
-    viewGrid: "写真",
+    viewList: "作品一覧",
+    viewGrid: "ギャラリー",
     viewMode: "表示の形",
     share: "共有",
     linkCopied: "リンクをコピーしました。",
@@ -230,13 +240,81 @@ const I = {
     shareSite: "サイトを共有",
     installApp: "ホーム画面に追加",
     feedLink: "新着をRSSで読む",
-    clusterLabel: "{count}件の作品をまとめて表示",
+    clusterLabel: "{count}点の作品をまとめて表示",
     analytics: "アクセス解析",
     analyticsNote: "サイトの改善のため、Google アナリティクスで閲覧状況（見られた作品・端末・おおまかな地域など）を集計しています。名前や連絡先などは集めず、広告には使いません。Cookie を使います。",
     analyticsOn: "協力する",
     analyticsOff: "協力しない",
     analyticsDnt: "ブラウザの「トラッキング拒否」設定を尊重し、測定していません。",
     analyticsLink: "Google によるデータの取り扱い",
+    shows: "企画展",
+    allShows: "すべての企画展を見る（{count}）",
+    fewerShows: "少なく表示",
+    showBy: "企画：{name}",
+    showWorks: "出品作品",
+    showSize: "{count}点",
+    showBack: "企画展を出る",
+    showStart: "1点目から見る",
+    showOrder: "{n}点目",
+    newShow: "企画展をつくる",
+    editShow: "企画展を修正",
+    showName: "展覧会名",
+    showNameHint: "【 】の中に英語の題を書くと、英語の画面に出ます。例：夕暮れを追って【Chasing the Dusk】",
+    curator: "企画した人",
+    statement: "企画趣旨",
+    statementHint: "誰に、どんな能登を見せたいか。なぜこの作品を、この順番で並べたのか。",
+    pickWorks: "作品を選ぶ",
+    pickHint: "作品一覧の「加える」を押した順に並びます。検索や、作家・様式での絞り込みも使えます。5〜10点が目安です。",
+    addWork: "加える",
+    addedWork: "{n}点目（外す）",
+    picked: "{count}点を選択中",
+    pickDone: "選び終わる",
+    noWorksYet: "まだ作品がありません。",
+    moveUp: "「{title}」を前へ",
+    moveDown: "「{title}」を後ろへ",
+    removeWork: "「{title}」を外す",
+    saveShow: "企画展を保存",
+    showInvalid: "展覧会名を書き、作品を1点以上選んでください。",
+    showSaved: "企画展を下書きとして保存しました。",
+    showPublished: "企画展を公開しました。",
+    showDeleted: "企画展を削除しました。",
+    showDeleteConfirm: "企画展「{title}」を削除します。作品は消えません。よろしいですか。",
+    worlds: "この場所の見かた",
+    worldArt: "作品",
+    worldReality: "原風景",
+    worldSound: "音と動画",
+    worldVisit: "現地",
+    directions: "北,北東,東,南東,南,南西,西,北西",
+    facing: "{dir}を向いて撮影",
+    showOnMap: "地図で確かめる",
+    onYouTube: "YouTube で見る",
+    seeReality: "原風景と見比べる",
+    seeArt: "作品に戻る",
+    worldFields: "原風景の写真・動画",
+    sceneHint: "作品の画面に「原風景」として出ます。撮影日の違う写真を足すと、年月を切り替えて見られます。人の顔、車のナンバー、個人の家が分かる写真は避けてください。",
+    sceneKeep: "載るのは縮小した写真です。元の写真は別に保管してください。",
+    chooseScene: "原風景の写真を選ぶ",
+    sceneDate: "原風景{index}の撮影日",
+    removeScene: "原風景{index}を外す",
+    sceneUnreadable: "開けない形式の写真がありました。JPEG にして選び直してください。",
+    videoUrl: "NOTO no Oto の動画（YouTube の URL）",
+    videoInvalid: "動画の欄には、YouTube の URL を貼ってください。",
+    check: "作品データの点検",
+    checkFound: "確かめたいところが{count}件あります。",
+    checkClear: "食い違いは見つかりませんでした。",
+    checkComparing: "同じ番号の絵を見比べています。",
+    checkArea: "座標は{to}にありますが、分類は{from}です。",
+    checkGroup: "市区町村の一覧に「{from}」という別の項目で出ています。",
+    checkFar: "座標が{near}から{km}km離れた海の上などにあります。打ち間違いがないか確かめてください。",
+    checkTwin: "同じ絵が{count}回載っています。",
+    checkNoNumber: "Archive 番号がありません。",
+    checkMissing: "地図にない番号：{list}",
+    checkFix: "{to}に直す",
+    checkOpen: "作品を開く",
+    checkFixed: "分類を{to}に直しました。",
+    checkSource: "市町の境界は「国土数値情報（行政区域データ）」（国土交通省）を加工したものです。",
+    curatorHint: "サイトに公開されます。班の名前やニックネームでもかまいません。",
+    checkText: "説明文には{named}とありますが、座標は{to}にあります。",
   },
   en: {
     siteTitle: "Noto no Oto Museum Digital Map",
@@ -261,25 +339,25 @@ const I = {
     exportButton: "Export JSON",
     importButton: "Import JSON",
     regionEyebrow: "Noto Peninsula and Himi City",
-    regionTitle: "A digital museum for Noto and Himi landscapes",
-    regionCopy: "A map sharing the sea, villages, seasons and cultural memory of the Noto Peninsula and Himi City through photos and location data.",
+    regionTitle: "Every landscape in this collection has an address.",
+    regionCopy: "We walked through Noto and Himi and repainted the landscapes we met through the many eyes of art history. Behind every work, its original scene exists.",
     groups: "Municipality",
-    groupsHint: "Choose a municipality to filter the map and the list.",
+    groupsHint: "Choose a municipality to filter the map and the works.",
     all: "All",
-    photos: "Photos",
+    photos: "Collection",
     photoCount: "{count}",
     newPost: "New post",
     editorPanel: "Editor panel",
-    formTitle: "Put a photo on the map",
+    formTitle: "Put a work on the map",
     formTitleEdit: "Edit this post",
     editingNotice: "Editing “{title}”.",
-    uploadPhoto: "Photo",
-    choosePhoto: "Choose photos",
-    addPhoto: "Add photos",
-    currentPhotos: "Photos already saved",
-    newPhotos: "Photos to add",
+    uploadPhoto: "Image of the work",
+    choosePhoto: "Choose images",
+    addPhoto: "Add images",
+    currentPhotos: "Images already saved",
+    newPhotos: "Images to add",
     removePhoto: "Remove {name}",
-    photoRemoved: "One photo removed. Save to apply.",
+    photoRemoved: "One image removed. Save to apply.",
     pasteImport: "Paste to fill in",
     pastePlaceholder: "Paste a title, description and location together",
     applyPaste: "Apply",
@@ -302,7 +380,7 @@ const I = {
     cancelEdit: "Stop editing",
     save: "Add to map",
     saveEdit: "Save changes",
-    detail: "Photo details",
+    detail: "About this work",
     close: "Close",
     edit: "Edit this post",
     editShort: "Edit",
@@ -324,11 +402,11 @@ const I = {
     postComplete: "Posted. It is now on the map.",
     updateComplete: "Your changes were saved.",
     postCompleteMany: "{count} posts published.",
-    noPhotos: "No posts yet.",
-    noPreview: "Chosen photos appear here.",
-    photoTitle: "Title for photo {index}",
-    photoDescription: "Description for photo {index}",
-    photoLocation: "Location for photo {index}",
+    noPhotos: "No works match.",
+    noPreview: "Chosen images appear here.",
+    photoTitle: "Title for work {index}",
+    photoDescription: "Description for work {index}",
+    photoLocation: "Location for work {index}",
     invalidLocation: "Check the location. A title and a location are required.",
     saving: "Saving to GitHub.",
     syncRequired: "Connect to GitHub first to save this for every device.",
@@ -340,7 +418,7 @@ const I = {
     selected: "Selected",
     showMore: "Read more",
     showLess: "Show less",
-    find: "Find",
+    find: "Find works",
     search: "Search",
     searchPlaceholder: "Title, text, place or tag",
     searchClear: "Clear the search",
@@ -353,7 +431,7 @@ const I = {
     sortArchive: "By archive number",
     sortTitle: "By title",
     viewList: "List",
-    viewGrid: "Photos",
+    viewGrid: "Gallery",
     viewMode: "View",
     share: "Share",
     linkCopied: "Link copied.",
@@ -396,6 +474,74 @@ const I = {
     analyticsOff: "Don't allow",
     analyticsDnt: "Your browser's Do Not Track setting is respected, so nothing is measured.",
     analyticsLink: "How Google uses data",
+    shows: "Exhibitions",
+    allShows: "See all exhibitions ({count})",
+    fewerShows: "Show fewer",
+    showBy: "Curated by {name}",
+    showWorks: "Works on show",
+    showSize: "{count} works",
+    showBack: "Leave the exhibition",
+    showStart: "Start with the first work",
+    showOrder: "Work {n}",
+    newShow: "Create an exhibition",
+    editShow: "Edit the exhibition",
+    showName: "Exhibition title",
+    showNameHint: "Write the English title inside 【 】 to show it on the English screen.",
+    curator: "Curator",
+    statement: "Curator's statement",
+    statementHint: "Who is this for, and which Noto should they see? Why these works, in this order?",
+    pickWorks: "Choose works",
+    pickHint: "Works line up in the order you press “Add” in the list. Search and filters work too. Aim for 5 to 10 works.",
+    addWork: "Add",
+    addedWork: "No. {n} (remove)",
+    picked: "{count} chosen",
+    pickDone: "Done",
+    noWorksYet: "No works yet.",
+    moveUp: "Move “{title}” earlier",
+    moveDown: "Move “{title}” later",
+    removeWork: "Remove “{title}”",
+    saveShow: "Save the exhibition",
+    showInvalid: "Write a title and choose at least one work.",
+    showSaved: "The exhibition was saved as a draft.",
+    showPublished: "The exhibition is now open.",
+    showDeleted: "The exhibition was deleted.",
+    showDeleteConfirm: "Delete the exhibition “{title}”? The works will stay.",
+    worlds: "Ways to see this place",
+    worldArt: "The work",
+    worldReality: "The scene",
+    worldSound: "Its sound",
+    worldVisit: "Go there",
+    directions: "north,north-east,east,south-east,south,south-west,west,north-west",
+    facing: "Taken facing {dir}",
+    showOnMap: "See it on the map",
+    onYouTube: "Watch on YouTube",
+    seeReality: "Compare with the scene",
+    seeArt: "Back to the work",
+    worldFields: "Photos of the scene, video",
+    sceneHint: "Shown on the work's screen as “The scene”. Add photos from other dates to step through time. Avoid photos that show faces, number plates or private homes.",
+    sceneKeep: "A reduced copy is published. Keep the original photo elsewhere.",
+    chooseScene: "Choose photos of the scene",
+    sceneDate: "Date of scene photo {index}",
+    removeScene: "Remove scene photo {index}",
+    sceneUnreadable: "One photo could not be opened. Convert it to JPEG and choose it again.",
+    videoUrl: "NOTO no Oto video (YouTube URL)",
+    videoInvalid: "Paste a YouTube URL in the video field.",
+    check: "Check the data",
+    checkFound: "{count} things to look at.",
+    checkClear: "Nothing inconsistent was found.",
+    checkComparing: "Comparing images that share a number.",
+    checkArea: "The location is in {to}, but it is filed under {from}.",
+    checkGroup: "It appears in the municipality list as a separate entry, “{from}”.",
+    checkFar: "The location is {km} km away from {near}, for example at sea. Check it for typing mistakes.",
+    checkTwin: "The same image is posted {count} times.",
+    checkNoNumber: "It has no Archive number.",
+    checkMissing: "Numbers not on the map: {list}",
+    checkFix: "Change to {to}",
+    checkOpen: "Open the work",
+    checkFixed: "Now filed under {to}.",
+    checkSource: "Municipal boundaries are adapted from National Land Numerical Information (Administrative Areas), MLIT, Japan.",
+    curatorHint: "This name is published. A team name or nickname is fine.",
+    checkText: "The text says {named}, but the location is in {to}.",
   },
   ko: {
     siteTitle: "노토노오토 미술관 디지털 지도",
@@ -420,25 +566,25 @@ const I = {
     exportButton: "JSON 내보내기",
     importButton: "JSON 가져오기",
     regionEyebrow: "노토반도・히미시",
-    regionTitle: "노토와 히미의 풍경을 기록하는 디지털 미술관",
-    regionCopy: "노토반도와 히미시의 바다, 마을, 계절과 문화의 기억을 사진과 위치 정보로 소개하는 지도입니다.",
+    regionTitle: "이곳에 소장된 풍경에는 모두 주소가 있다.",
+    regionCopy: "노토와 히미를 걸으며 만난 풍경을 미술사의 여러 시선으로 다시 그렸습니다. 모든 작품에는 그 원풍경이 존재합니다.",
     groups: "시정촌",
-    groupsHint: "시정촌을 선택하면 지도와 목록이 좁혀집니다.",
+    groupsHint: "시정촌을 선택하면 지도와 작품 목록이 좁혀집니다.",
     all: "전체",
-    photos: "사진",
-    photoCount: "{count}건",
+    photos: "소장 작품",
+    photoCount: "{count}점",
     newPost: "새 게시",
     editorPanel: "편집 패널",
-    formTitle: "사진을 지도에 표시",
+    formTitle: "작품을 지도에 올리기",
     formTitleEdit: "게시물 수정",
     editingNotice: "“{title}”을(를) 수정하고 있습니다.",
-    uploadPhoto: "사진",
-    choosePhoto: "사진 선택(여러 장 가능)",
-    addPhoto: "사진 추가",
-    currentPhotos: "저장된 사진",
-    newPhotos: "추가할 사진",
+    uploadPhoto: "작품 이미지",
+    choosePhoto: "작품 이미지 선택(여러 장 가능)",
+    addPhoto: "작품 이미지 추가",
+    currentPhotos: "저장된 이미지",
+    newPhotos: "추가할 이미지",
     removePhoto: "{name} 삭제",
-    photoRemoved: "사진 한 장을 뺐습니다. 저장하면 반영됩니다.",
+    photoRemoved: "이미지 한 장을 뺐습니다. 저장하면 반영됩니다.",
     pasteImport: "붙여넣어 자동 입력",
     pastePlaceholder: "제목・설명・위치 정보를 한꺼번에 붙여넣기",
     applyPaste: "반영",
@@ -461,7 +607,7 @@ const I = {
     cancelEdit: "수정 취소",
     save: "지도에 표시",
     saveEdit: "수정 저장",
-    detail: "사진 상세",
+    detail: "작품 상세",
     close: "닫기",
     edit: "이 게시물 수정",
     editShort: "수정",
@@ -483,11 +629,11 @@ const I = {
     postComplete: "게시했습니다. 지도에 반영했습니다.",
     updateComplete: "수정을 저장했습니다.",
     postCompleteMany: "{count}건을 게시했습니다.",
-    noPhotos: "아직 게시물이 없습니다.",
-    noPreview: "선택한 사진이 여기에 표시됩니다.",
-    photoTitle: "사진 {index}의 제목",
-    photoDescription: "사진 {index}의 설명",
-    photoLocation: "사진 {index}의 위치 정보",
+    noPhotos: "해당하는 작품이 없습니다.",
+    noPreview: "선택한 이미지가 여기에 표시됩니다.",
+    photoTitle: "작품 {index}의 제목",
+    photoDescription: "작품 {index}의 설명",
+    photoLocation: "작품 {index}의 위치 정보",
     invalidLocation: "위치 정보를 확인해 주세요. 제목과 위치는 필수입니다.",
     saving: "GitHub에 저장하고 있습니다.",
     syncRequired: "모든 기기에 저장하려면 먼저 GitHub에 연결하세요.",
@@ -499,7 +645,7 @@ const I = {
     selected: "선택됨",
     showMore: "더 보기",
     showLess: "접기",
-    find: "찾기",
+    find: "작품 찾기",
     search: "검색",
     searchPlaceholder: "제목・설명・지명・태그",
     searchClear: "검색어 지우기",
@@ -511,8 +657,8 @@ const I = {
     sortOld: "오래된순",
     sortArchive: "Archive 번호순",
     sortTitle: "제목순",
-    viewList: "목록",
-    viewGrid: "사진",
+    viewList: "작품 목록",
+    viewGrid: "갤러리",
     viewMode: "보기 형식",
     share: "공유",
     linkCopied: "링크를 복사했습니다.",
@@ -548,13 +694,81 @@ const I = {
     shareSite: "사이트 공유",
     installApp: "홈 화면에 추가",
     feedLink: "RSS로 새 소식 받기",
-    clusterLabel: "작품 {count}건을 묶어 표시",
+    clusterLabel: "작품 {count}점을 묶어 표시",
     analytics: "접속 분석",
     analyticsNote: "사이트 개선을 위해 Google 애널리틱스로 열람 현황(본 작품, 기기, 대략적인 지역 등)을 집계합니다. 이름이나 연락처는 수집하지 않으며 광고에는 사용하지 않습니다. 쿠키를 사용합니다.",
     analyticsOn: "협조하기",
     analyticsOff: "협조하지 않기",
     analyticsDnt: "브라우저의 추적 거부 설정을 존중하여 측정하지 않습니다.",
     analyticsLink: "Google의 데이터 처리 방식",
+    shows: "기획전",
+    allShows: "모든 기획전 보기({count})",
+    fewerShows: "간단히 보기",
+    showBy: "기획: {name}",
+    showWorks: "출품 작품",
+    showSize: "{count}점",
+    showBack: "기획전 나가기",
+    showStart: "첫 작품부터 보기",
+    showOrder: "{n}번째 작품",
+    newShow: "기획전 만들기",
+    editShow: "기획전 수정",
+    showName: "전시 제목",
+    showNameHint: "【 】 안에 영어 제목을 쓰면 영어 화면에 표시됩니다.",
+    curator: "기획자",
+    statement: "기획 의도",
+    statementHint: "누구에게 어떤 노토를 보여 주고 싶은가. 왜 이 작품들을 이 순서로 놓았는가.",
+    pickWorks: "작품 고르기",
+    pickHint: "작품 목록에서 '추가'를 누른 순서대로 놓입니다. 검색과 작가・양식 필터도 쓸 수 있습니다. 5~10점이 적당합니다.",
+    addWork: "추가",
+    addedWork: "{n}번째 (빼기)",
+    picked: "{count}점 선택 중",
+    pickDone: "선택 완료",
+    noWorksYet: "아직 작품이 없습니다.",
+    moveUp: "'{title}' 앞으로",
+    moveDown: "'{title}' 뒤로",
+    removeWork: "'{title}' 빼기",
+    saveShow: "기획전 저장",
+    showInvalid: "전시 제목을 쓰고 작품을 1점 이상 고르세요.",
+    showSaved: "기획전을 초안으로 저장했습니다.",
+    showPublished: "기획전을 공개했습니다.",
+    showDeleted: "기획전을 삭제했습니다.",
+    showDeleteConfirm: "기획전 '{title}'을(를) 삭제합니다. 작품은 지워지지 않습니다. 계속할까요?",
+    worlds: "이 장소를 보는 방법",
+    worldArt: "작품",
+    worldReality: "원풍경",
+    worldSound: "소리와 영상",
+    worldVisit: "현지",
+    directions: "북,북동,동,남동,남,남서,서,북서",
+    facing: "{dir}쪽을 향해 촬영",
+    showOnMap: "지도에서 확인",
+    onYouTube: "YouTube에서 보기",
+    seeReality: "원풍경과 비교하기",
+    seeArt: "작품으로 돌아가기",
+    worldFields: "원풍경 사진・영상",
+    sceneHint: "작품 화면에 '원풍경'으로 표시됩니다. 촬영일이 다른 사진을 더하면 시기를 바꿔 볼 수 있습니다. 얼굴, 차량 번호, 개인 주택이 드러나는 사진은 피해 주세요.",
+    sceneKeep: "축소된 사진이 게시됩니다. 원본 사진은 따로 보관하세요.",
+    chooseScene: "원풍경 사진 선택",
+    sceneDate: "원풍경 {index}의 촬영일",
+    removeScene: "원풍경 {index} 빼기",
+    sceneUnreadable: "열 수 없는 형식의 사진이 있습니다. JPEG로 바꿔 다시 선택하세요.",
+    videoUrl: "NOTO no Oto 영상(YouTube URL)",
+    videoInvalid: "영상란에는 YouTube URL을 붙여 넣으세요.",
+    check: "작품 데이터 점검",
+    checkFound: "확인할 곳이 {count}건 있습니다.",
+    checkClear: "어긋난 곳을 찾지 못했습니다.",
+    checkComparing: "같은 번호의 그림을 비교하고 있습니다.",
+    checkArea: "좌표는 {to}에 있지만 분류는 {from}입니다.",
+    checkGroup: "시정촌 목록에 '{from}'이라는 별도 항목으로 나옵니다.",
+    checkFar: "좌표가 {near}에서 {km}km 떨어진 바다 위 등에 있습니다. 입력 오류가 없는지 확인하세요.",
+    checkTwin: "같은 그림이 {count}번 실려 있습니다.",
+    checkNoNumber: "Archive 번호가 없습니다.",
+    checkMissing: "지도에 없는 번호: {list}",
+    checkFix: "{to}(으)로 고치기",
+    checkOpen: "작품 열기",
+    checkFixed: "분류를 {to}(으)로 고쳤습니다.",
+    checkSource: "시정촌 경계는 일본 국토교통성 '국토수치정보(행정구역 데이터)'를 가공한 것입니다.",
+    curatorHint: "사이트에 공개됩니다. 조 이름이나 별명도 괜찮습니다.",
+    checkText: "설명문에는 {named}(으)로 되어 있지만 좌표는 {to}에 있습니다.",
   },
   zh: {
     siteTitle: "能登之音美术馆数字地图",
@@ -579,25 +793,25 @@ const I = {
     exportButton: "导出 JSON",
     importButton: "导入 JSON",
     regionEyebrow: "能登半岛・冰见市",
-    regionTitle: "记录能登与冰见风景的数字美术馆",
-    regionCopy: "用照片和位置信息介绍能登半岛与冰见市的海、村落、季节和文化记忆的地图。",
+    regionTitle: "这里收藏的每一处风景，都有地址。",
+    regionCopy: "我们走过能登与冰见，以美术史的种种视角，重新描绘了途中相遇的风景。每一件作品，都有它真实存在的原风景。",
     groups: "市区町村",
-    groupsHint: "选择市区町村后，地图和列表会随之筛选。",
+    groupsHint: "选择市区町村后，地图和作品列表会随之筛选。",
     all: "全部",
-    photos: "照片",
-    photoCount: "{count}条",
+    photos: "馆藏作品",
+    photoCount: "{count}件",
     newPost: "新建投稿",
     editorPanel: "编辑面板",
-    formTitle: "把照片放到地图上",
+    formTitle: "把作品放到地图上",
     formTitleEdit: "修改投稿",
     editingNotice: "正在修改“{title}”。",
-    uploadPhoto: "照片",
-    choosePhoto: "选择照片（可多选）",
-    addPhoto: "添加照片",
-    currentPhotos: "已保存的照片",
-    newPhotos: "要添加的照片",
+    uploadPhoto: "作品图片",
+    choosePhoto: "选择作品图片（可多选）",
+    addPhoto: "添加作品图片",
+    currentPhotos: "已保存的图片",
+    newPhotos: "要添加的图片",
     removePhoto: "删除{name}",
-    photoRemoved: "已移除一张照片。保存后生效。",
+    photoRemoved: "已移除一张图片。保存后生效。",
     pasteImport: "粘贴自动填写",
     pastePlaceholder: "把标题、说明、位置信息一起粘贴",
     applyPaste: "应用",
@@ -620,7 +834,7 @@ const I = {
     cancelEdit: "取消修改",
     save: "显示到地图",
     saveEdit: "保存修改",
-    detail: "照片详情",
+    detail: "作品详情",
     close: "关闭",
     edit: "修改这条投稿",
     editShort: "修改",
@@ -642,11 +856,11 @@ const I = {
     postComplete: "投稿完成，已显示在地图上。",
     updateComplete: "修改已保存。",
     postCompleteMany: "已发布{count}条投稿。",
-    noPhotos: "还没有投稿。",
-    noPreview: "所选照片会显示在这里。",
-    photoTitle: "照片{index}的标题",
-    photoDescription: "照片{index}的说明",
-    photoLocation: "照片{index}的位置信息",
+    noPhotos: "没有符合条件的作品。",
+    noPreview: "所选图片会显示在这里。",
+    photoTitle: "作品{index}的标题",
+    photoDescription: "作品{index}的说明",
+    photoLocation: "作品{index}的位置信息",
     invalidLocation: "请确认位置信息。标题和位置为必填。",
     saving: "正在保存到 GitHub。",
     syncRequired: "要保存到所有设备，请先连接 GitHub。",
@@ -658,7 +872,7 @@ const I = {
     selected: "已选择",
     showMore: "展开",
     showLess: "收起",
-    find: "查找",
+    find: "查找作品",
     search: "搜索",
     searchPlaceholder: "标题・说明・地名・标签",
     searchClear: "清除搜索词",
@@ -670,8 +884,8 @@ const I = {
     sortOld: "最早优先",
     sortArchive: "按 Archive 编号",
     sortTitle: "按标题",
-    viewList: "列表",
-    viewGrid: "照片",
+    viewList: "作品列表",
+    viewGrid: "画廊",
     viewMode: "显示方式",
     share: "分享",
     linkCopied: "已复制链接。",
@@ -714,6 +928,74 @@ const I = {
     analyticsOff: "不允许",
     analyticsDnt: "已尊重浏览器的“请勿跟踪”设置，不进行统计。",
     analyticsLink: "Google 如何使用数据",
+    shows: "特展",
+    allShows: "查看全部特展（{count}）",
+    fewerShows: "收起",
+    showBy: "策展：{name}",
+    showWorks: "展出作品",
+    showSize: "{count}件",
+    showBack: "离开特展",
+    showStart: "从第一件开始看",
+    showOrder: "第{n}件",
+    newShow: "策划特展",
+    editShow: "修改特展",
+    showName: "特展名称",
+    showNameHint: "在【 】中写上英文标题，就会显示在英文界面上。",
+    curator: "策展人",
+    statement: "策展宗旨",
+    statementHint: "想让谁看到怎样的能登？为什么选这些作品，并按这个顺序排列？",
+    pickWorks: "挑选作品",
+    pickHint: "按在作品列表中点击“加入”的顺序排列，也可使用搜索和艺术家、样式筛选。建议5至10件。",
+    addWork: "加入",
+    addedWork: "第{n}件（移除）",
+    picked: "已选 {count} 件",
+    pickDone: "选好了",
+    noWorksYet: "还没有作品。",
+    moveUp: "将“{title}”前移",
+    moveDown: "将“{title}”后移",
+    removeWork: "移除“{title}”",
+    saveShow: "保存特展",
+    showInvalid: "请填写特展名称，并至少选择一件作品。",
+    showSaved: "特展已保存为草稿。",
+    showPublished: "特展已公开。",
+    showDeleted: "特展已删除。",
+    showDeleteConfirm: "要删除特展“{title}”吗？作品不会被删除。",
+    worlds: "观看此地的方式",
+    worldArt: "作品",
+    worldReality: "原风景",
+    worldSound: "声音与影像",
+    worldVisit: "现场",
+    directions: "北,东北,东,东南,南,西南,西,西北",
+    facing: "朝{dir}方向拍摄",
+    showOnMap: "在地图上查看",
+    onYouTube: "在 YouTube 上观看",
+    seeReality: "与原风景对比",
+    seeArt: "回到作品",
+    worldFields: "原风景照片与视频",
+    sceneHint: "会作为“原风景”显示在作品页面。添加不同日期的照片，就能切换年月观看。请避免使用能看出人脸、车牌或私人住宅的照片。",
+    sceneKeep: "发布的是缩小后的照片，请另行保存原图。",
+    chooseScene: "选择原风景照片",
+    sceneDate: "原风景{index}的拍摄日期",
+    removeScene: "移除原风景{index}",
+    sceneUnreadable: "有无法打开的照片格式，请转换为 JPEG 后重新选择。",
+    videoUrl: "NOTO no Oto 视频（YouTube 网址）",
+    videoInvalid: "视频栏请粘贴 YouTube 网址。",
+    check: "检查作品数据",
+    checkFound: "有 {count} 处需要确认。",
+    checkClear: "没有发现不一致之处。",
+    checkComparing: "正在比较编号相同的图片。",
+    checkArea: "坐标位于{to}，但分类为{from}。",
+    checkGroup: "在市区町村列表中以“{from}”单独列出。",
+    checkFar: "坐标在距离{near} {km} 公里的海上等处，请确认是否输入有误。",
+    checkTwin: "同一幅画出现了 {count} 次。",
+    checkNoNumber: "没有 Archive 编号。",
+    checkMissing: "地图上没有的编号：{list}",
+    checkFix: "改为{to}",
+    checkOpen: "打开作品",
+    checkFixed: "分类已改为{to}。",
+    checkSource: "市町边界根据日本国土交通省“国土数值信息（行政区域数据）”加工而成。",
+    curatorHint: "会公开在网站上，可以使用小组名或昵称。",
+    checkText: "说明中写着{named}，但坐标位于{to}。",
   },
 };
 
@@ -739,8 +1021,17 @@ const S = {
   markers: new Map(),
   expanded: new Set(),
   pick: false,
+  shows: [],         /* 企画展 */
+  show: "",          /* 開いている企画展 */
+  showAll: false,    /* 企画展をすべて並べているか */
+  curating: null,    /* つくっている企画展 { id, works } */
+  world: "art",      /* 詳細で開いているもの: art / reality / sound / visit */
+  scene: 0,          /* 原風景の何枚目か（撮影日の順） */
+  scenes: [],        /* 投稿画面にある原風景の写真 */
+  viewed: 0,         /* この訪問で開いた作品の数 */
   map: null,
-  layer: null,
+  layer: null,       /* 作品の印（近いものはまとまる） */
+  trail: null,       /* 企画展の印と道筋（まとめない） */
   fitKey: "",
 };
 
@@ -767,6 +1058,13 @@ async function start() {
     "githubSyncStatus", "githubSyncError", "githubSyncCancelButton",
     "toast", "toastText", "lightbox", "lightboxImage", "lightboxCaption", "lightboxClose",
     "lightboxPrev", "lightboxNext", "lightboxPos", "takenAt", "draftToggle", "undoButton",
+    "lightboxSwap", "lightboxSwapText", "lightboxPick", "museumLink", "spotsTitle", "findBlock",
+    "worldFields", "scenePicker", "sceneFile", "sceneList", "videoUrl",
+    "showBlock", "showList", "allShowsButton", "newShowButton", "showOpen",
+    "showPanel", "showPanelTitle", "closeShowButton", "showForm", "showName", "showCurator", "showStatement",
+    "showPicked", "pickWorksButton", "pickedList", "showDraft", "deleteShowButton", "saveShowButton",
+    "pickBarCount", "pickDoneButton",
+    "checkButton", "checkModal", "checkClose", "checkSummary", "checkList", "checkMissing",
   ].forEach((id) => (E[id] = $(id)));
 
   trackHeaderHeight();
@@ -779,16 +1077,17 @@ async function start() {
   initAnalytics();
   initMap();
   S.spots = localSpots();
+  S.shows = localShows();
   markSynced(S.spots.filter((p) => !isLocalOnly(p)));
   render();
-  await loadRemote();
+  await Promise.all([loadRemote(), loadShows()]);
   applyUrlSelection();
   render();
   icons();
 }
 
 /* ---- 共有できる URL ----
-   ?id= で1作品、?group= ?tag= ?q= で絞り込みの状態を持ち回る。 */
+   ?id= で1作品、?show= で企画展、?group= ?tag= ?q= で絞り込みの状態を持ち回る。 */
 
 function readUrl() {
   const q = new URLSearchParams(location.search);
@@ -800,12 +1099,18 @@ function readUrl() {
   S.group = q.get("group") || "all";
   S.q = q.get("q") || "";
   E.searchInput.value = S.q;
-  (q.get("tag") || "").split(",").filter(Boolean).forEach((t) => S.tags.add(t));
+  (q.get("tag") || "").split(",").filter(Boolean)
+    .forEach((t) => S.tags.add(t.startsWith("@") ? `@${artistName(t.slice(1))}` : t));
   if (q.get("sort")) S.sort = q.get("sort");
   S.pendingId = q.get("id") || "";
+  S.pendingShow = q.get("show") || "";
 }
 
 function applyUrlSelection() {
+  if (S.pendingShow) {
+    openShow(S.pendingShow, false);
+    S.pendingShow = "";
+  }
   if (!S.pendingId) return;
   const p = S.spots.find((x) => x.id === S.pendingId);
   S.pendingId = "";
@@ -814,32 +1119,37 @@ function applyUrlSelection() {
 
 function syncUrl() {
   const q = new URLSearchParams();
+  if (S.show) q.set("show", S.show);
   if (S.selected) q.set("id", S.selected);
-  if (S.group !== "all") q.set("group", S.group);
-  if (S.tags.size) q.set("tag", [...S.tags].join(","));
-  if (S.q.trim()) q.set("q", S.q.trim());
-  if (S.sort !== "new") q.set("sort", S.sort);
+  if (!S.show) {
+    if (S.group !== "all") q.set("group", S.group);
+    if (S.tags.size) q.set("tag", [...S.tags].join(","));
+    if (S.q.trim()) q.set("q", S.q.trim());
+    if (S.sort !== "new") q.set("sort", S.sort);
+  }
   if (S.lang !== "ja") q.set("lang", S.lang);
   const url = q.toString() ? `${location.pathname}?${q}` : location.pathname;
   history.replaceState(null, "", url);
 }
 
-function shareUrl(id) {
+function shareUrl(id, show) {
   const q = new URLSearchParams();
+  if (show) q.set("show", show);
   if (id) q.set("id", id);
   if (S.lang !== "ja") q.set("lang", S.lang);
   return `${location.origin}${location.pathname}${q.toString() ? `?${q}` : ""}`;
 }
 
-async function share(id) {
+async function share(id, show) {
   const p = S.spots.find((x) => x.id === id);
-  const url = shareUrl(id);
-  const title = p ? `${txt(p, "title")}｜${tr("siteTitle")}` : tr("siteTitle");
+  const x = S.shows.find((s) => s.id === show);
+  const url = shareUrl(id, show);
+  const title = p || x ? `${p ? txt(p, "title") : txt(x, "name")}｜${tr("siteTitle")}` : tr("siteTitle");
+  const what = { content_type: x ? "exhibition" : id ? "spot" : "site", item_id: show || id || "" };
   try {
-    const how = navigator.share ? "web_share" : "copy_link";
-    if (navigator.share) { await navigator.share({ title, url }); track("share", { method: how, content_type: id ? "spot" : "site", item_id: id || "" }); return; }
+    if (navigator.share) { await navigator.share({ title, url }); track("share", { method: "web_share", ...what }); return; }
     await navigator.clipboard.writeText(url);
-    track("share", { method: how, content_type: id ? "spot" : "site", item_id: id || "" });
+    track("share", { method: "copy_link", ...what });
     toast(tr("linkCopied"));
   } catch (e) {
     if (e?.name !== "AbortError") status(url);
@@ -915,11 +1225,28 @@ function bind() {
   E.currentLocationButton.onclick = useCurrentPosition;
   E.pickOnMapButton.onclick = startPick;
   E.undoButton.onclick = undoDelete;
-  ["titleJa", "descriptionJa", "locationInfo", "spotGroup", "latitude", "longitude", "takenAt", "pasteInput"]
+  E.scenePicker.onclick = () => E.sceneFile.click();
+  E.sceneFile.onchange = scenesChanged;
+  E.sceneList.oninput = (ev) => { const x = S.scenes[ev.target.dataset.scene]; if (x) x.takenAt = ev.target.value; };
+  E.sceneList.onclick = (ev) => {
+    const b = ev.target.closest("[data-scene-remove]");
+    if (!b) return;
+    const [gone] = S.scenes.splice(Number(b.dataset.sceneRemove), 1);
+    if (gone?.preview) URL.revokeObjectURL(gone.preview);
+    renderScenes();
+    E.scenePicker.focus();
+  };
+  ["titleJa", "descriptionJa", "locationInfo", "spotGroup", "latitude", "longitude", "takenAt", "pasteInput", "videoUrl"]
     .forEach((id) => { E[id].oninput = saveFormDraft; });
+  E.spotForm.addEventListener("input", clearFormStatus);
   E.bulkButton.onclick = viaMenu(openBulk);
   E.bulkForm.onsubmit = applyBulk;
   E.bulkCancelButton.onclick = () => closeModal(E.bulkModal);
+  E.checkButton.onclick = viaMenu(openCheck);
+  E.checkClose.onclick = () => closeModal(E.checkModal);
+  E.checkModal.onclick = (ev) => { if (ev.target === E.checkModal) closeModal(E.checkModal); };
+  E.checkList.onclick = checkClick;
+  bindShows();
 
   E.currentPhotos.onclick = (ev) => {
     const b = ev.target.closest("[data-remove-kept]");
@@ -976,11 +1303,7 @@ function bind() {
   const tagClick = (ev) => {
     const b = ev.target.closest("[data-tag]");
     if (!b) return;
-    const t = b.dataset.tag;
-    S.tags.has(t) ? S.tags.delete(t) : S.tags.add(t);
-    S.fitKey = "";
-    render();
-    syncUrl();
+    toggleTag(b.dataset.tag);
   };
   E.topicList.onclick = tagClick;
   E.artistList.onclick = tagClick;
@@ -1000,6 +1323,9 @@ function bind() {
   E.lightbox.onclick = (ev) => ev.target === E.lightbox && closeLightbox();
   E.lightboxPrev.onclick = () => stepLightbox(-1);
   E.lightboxNext.onclick = () => stepLightbox(1);
+  E.lightboxSwap.onclick = swapLightbox;
+  E.lightboxPick.onclick = () => { togglePick(S.selected); paintLightPick(); icons(); };
+  E.museumLink.addEventListener("click", () => track("open_museum"));
 
   document.addEventListener("keydown", (ev) => {
     if (E.lightbox.getAttribute("aria-hidden") === "false") {
@@ -1011,8 +1337,11 @@ function bind() {
     if (E.passkeyModal.getAttribute("aria-hidden") === "false") return closeModal(E.passkeyModal);
     if (E.githubSyncModal.getAttribute("aria-hidden") === "false") return closeModal(E.githubSyncModal);
     if (E.bulkModal.getAttribute("aria-hidden") === "false") return closeModal(E.bulkModal);
+    if (E.checkModal.getAttribute("aria-hidden") === "false") return closeModal(E.checkModal);
     if (E.menuDrawer.getAttribute("aria-hidden") === "false") return closeMenu();
     if (S.pick) return stopPick();
+    if (document.body.classList.contains("picking-works")) return endPicking();
+    if (S.curating) return closeShowPanel();
     if (document.body.classList.contains("editor-open")) closeEditor();
   });
 
@@ -1071,6 +1400,7 @@ function i18n() {
     n.setAttribute("aria-label", tr(n.dataset.i18nLabel)));
   document.querySelectorAll("[data-i18n-title]").forEach((n) =>
     n.setAttribute("title", tr(n.dataset.i18nTitle)));
+  paintGroupOptions();
 }
 
 function render() {
@@ -1082,12 +1412,15 @@ function render() {
   E.editorModeButton.setAttribute("aria-pressed", String(S.role === "editor"));
   E.searchClear.hidden = !E.searchInput.value;
   E.clearFiltersButton.hidden = !filtersActive();
+  shows();
   groups();
   tagFilters();
   list();
   markers();
   renderDetail();
   renderPhotoFields();
+  renderScenes();
+  if (S.curating) renderPicked();
   icons();
 }
 
@@ -1126,7 +1459,9 @@ function tagFilters() {
 }
 
 function viewer() {
+  if (S.curating) closeShowPanel();
   S.role = "viewer";
+  if (!showNow()) S.show = "";
   document.body.classList.remove("is-editor", "editor-open");
   document.body.classList.add("is-viewer");
   resetForm();
@@ -1137,6 +1472,7 @@ function viewer() {
 function editor() {
   S.role = "editor";
   setAnalytics(false); /* 運営の操作が閲覧数に混ざらないようにする */
+  loadAreas(); /* 市町の判定に使う。待たずに読んでおく */
   document.body.classList.remove("is-viewer");
   document.body.classList.add("is-editor");
   closeMenu();
@@ -1146,6 +1482,7 @@ function editor() {
 
 function openEditor() {
   if (S.role !== "editor") return;
+  if (S.curating) closeShowPanel();
   document.body.classList.add("editor-open");
 }
 
@@ -1165,7 +1502,8 @@ function setGroup(id) {
 
 function groups() {
   const counts = new Map();
-  S.spots.forEach((p) => {
+  const rows = S.spots.filter((p) => S.role === "editor" || !p.draft);
+  rows.forEach((p) => {
     const key = gid(p.group || p.municipality?.ja);
     const entry = counts.get(key) || { n: 0, label: p.municipality?.[S.lang] || p.group || REGION[S.lang] };
     entry.n += 1;
@@ -1176,7 +1514,7 @@ function groups() {
     return `<button type="button" class="chip${on ? " is-on" : ""}" data-group="${attr(id)}" aria-pressed="${on}">
       <span class="chip-label">${esc(label)}</span><span class="chip-count">${n}</span></button>`;
   };
-  const html = [chip("all", tr("all"), S.spots.length)];
+  const html = [chip("all", tr("all"), rows.length)];
   [...counts.entries()]
     .sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0]))
     .forEach(([id, v]) => html.push(chip(id, v.label, v.n)));
@@ -1185,12 +1523,14 @@ function groups() {
 
 function list() {
   const rows = filtered();
+  const show = showNow();
+  E.spotsTitle.textContent = tr(show ? "showWorks" : "photos");
   E.spotCount.textContent = tr("photoCount", { count: rows.length });
   if (!rows.length) {
     E.spotList.innerHTML = `<p class="empty">${esc(tr("noPhotos"))}</p>`;
     return;
   }
-  E.spotList.innerHTML = rows.map((p) => {
+  E.spotList.innerHTML = rows.map((p, i) => {
     const img = photo(p);
     const full = readableBody(p);
     const open = S.expanded.has(p.id);
@@ -1199,7 +1539,7 @@ function list() {
     const more = long
       ? `<button type="button" class="link-button" data-action="toggle" data-id="${attr(p.id)}" aria-expanded="${open}">${esc(tr(open ? "showLess" : "showMore"))}</button>`
       : "";
-    const tools = S.role === "editor"
+    const tools = S.curating ? pickButton(p) : S.role === "editor"
       ? `<div class="card-tools"><button type="button" class="button button-quiet" data-action="edit" data-id="${attr(p.id)}">
            <i data-lucide="pencil" aria-hidden="true"></i><span>${esc(tr("editShort"))}</span></button></div>`
       : "";
@@ -1207,7 +1547,8 @@ function list() {
     const no = p.archive ? `<span class="badge badge-no">No.${p.archive}</span>` : "";
     return `<article class="card${p.id === S.selected ? " is-active" : ""}${open ? " is-expanded" : ""}">
       <button type="button" class="card-main" data-action="select" data-id="${attr(p.id)}" aria-current="${p.id === S.selected}">
-        <span class="card-thumb">${img ? `<img src="${attr(img)}" alt="${attr(txt(p, "title"))}" loading="lazy" onerror="this.remove()">` : ""}</span>
+        <span class="card-thumb">${img ? `<img src="${attr(img)}" alt="${attr(txt(p, "title"))}" loading="lazy" onerror="this.remove()">` : ""}${show
+          ? `<span class="order"><span class="visually-hidden">${esc(tr("showOrder", { n: i + 1 }))}</span><span aria-hidden="true">${i + 1}</span></span>` : ""}</span>
         <span class="card-text">
           <span class="card-title">${esc(txt(p, "title"))}${badge}${no}</span>
           <span class="card-place"><i data-lucide="map-pin" aria-hidden="true"></i>${esc(txt(p, "municipality"))}</span>
@@ -1223,33 +1564,86 @@ function listClick(ev) {
   const id = act.dataset.id;
   if (act.dataset.action === "toggle") {
     S.expanded.has(id) ? S.expanded.delete(id) : S.expanded.add(id);
-    return list();
+    list();
+    return icons();
+  }
+  if (act.dataset.action === "pick") {
+    togglePick(id);
+    return E.spotList.querySelector(`[data-action="pick"][data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
   }
   if (act.dataset.action === "edit") return editSpot(id);
   if (act.dataset.action === "select") return selectSpot(id, true);
 }
 
 function selectSpot(id, focusDetail) {
+  if (S.curating) return previewWork(id);
   const p = S.spots.find((x) => x.id === id);
-  if (p && S.selected !== id) {
-    track("spot_view", { spot_id: id, spot_name: p.title?.ja || txt(p, "title"), area: p.group || p.municipality?.ja || "" });
+  const fresh = S.selected !== id;
+  if (p && fresh) {
+    S.viewed += 1;
+    track("spot_view", {
+      spot_id: id, spot_name: p.title?.ja || txt(p, "title"), area: p.group || p.municipality?.ja || "",
+      view_order: S.viewed, exhibition: S.show,
+    });
   }
-  S.selected = id;
-  if (p && S.map && valid(p.lat, p.lng)) {
-    S.map.setView([p.lat, p.lng], Math.max(S.map.getZoom(), 13), { animate: !reducedMotion() });
+  setSelected(id);
+  /* 企画展に出ていない作品（近くの作品など）を開いたら、企画展から出る */
+  if (p && showNow() && !filtered().includes(p)) {
+    S.show = "";
+    render();
   }
   list();
   renderDetail();
-  /* 縦積みの画面では詳細が地図の下に出るので、見える位置まで送る */
-  if (window.matchMedia("(max-width: 860px)").matches) {
-    E.detailPanel.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
+  if (p) goTo(p);
+  if (fresh) E.detailPanel.scrollTop = 0;
+  /* 縦積みの画面では詳細が地図の下に出るので、見える位置まで送る。
+     「次の作品」を押したときは、下まで読んだ位置から新しい作品の頭に戻す */
+  if (narrow()) {
+    const above = E.detailPanel.getBoundingClientRect().top < 0;
+    E.detailPanel.scrollIntoView({ block: above ? "start" : "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
   }
   if (focusDetail) E.detailPanel.querySelector(".detail-close")?.focus();
   syncUrl();
 }
 
+/* 作品の場所を地図の真ん中に出す。詳細の欄が開いて地図が狭くなったあとに呼ぶ */
+function goTo(p) {
+  if (!S.map || !valid(p.lat, p.lng)) return;
+  S.map.invalidateSize({ animate: false });
+  const zoom = Math.max(S.map.getZoom(), 13);
+  if (!showNow() || reducedMotion()) return S.map.setView([p.lat, p.lng], zoom, { animate: !reducedMotion() });
+  /* 企画展では、前の作品から次の作品まで、地図の上を移動して見せる。
+     その間は道筋の線が太く引き伸ばされるので、着くまで隠しておく */
+  document.body.classList.add("flying");
+  clearTimeout(goTo.timer);
+  goTo.timer = setTimeout(() => document.body.classList.remove("flying"), 1400);
+  S.map.flyTo([p.lat, p.lng], zoom, { duration: 1.4 });
+}
+
+/* 選んだ作品を替える。どの作品も、まず作品そのものから見せる */
+function setSelected(id) {
+  if (S.selected === id) return;
+  markActive(S.selected, false);
+  S.selected = id;
+  S.world = "art";
+  S.scene = 0;
+  markActive(id, true);
+}
+
+function toggleTag(t) {
+  if (S.tags.has(t)) {
+    S.tags.delete(t);
+  } else {
+    S.tags.add(t);
+    track("filter_tag", { kind: t.startsWith("@") ? "artist" : "style", tag: t.replace("@", "") });
+  }
+  S.fitKey = "";
+  render();
+  syncUrl();
+}
+
 function renderDetail() {
-  const p = S.spots.find((x) => x.id === S.selected);
+  const p = S.curating ? null : S.spots.find((x) => x.id === S.selected);
   if (!p) {
     document.body.classList.remove("detail-open");
     E.detailPanel.hidden = true;
@@ -1257,16 +1651,7 @@ function renderDetail() {
     return;
   }
   const title = txt(p, "title");
-  const shots = p.photos || [];
-  const place = p.locationText || (valid(p.lat, p.lng) ? `${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}` : "");
-  const gallery = shots.map((x, i) => {
-    const label = shots.length > 1 ? `${title}（${i + 1}/${shots.length}）` : title;
-    return `
-    <button type="button" class="thumb" data-action="lightbox" data-src="${attr(x.src)}" data-caption="${attr(title)}"
-      data-index="${i}" aria-label="${attr(label)}">
-      <img src="${attr(x.src)}" alt="${attr(label)}" loading="lazy">
-    </button>`;
-  }).join("");
+  const place = placeText(p);
   const editBtn = S.role === "editor"
     ? `<button type="button" class="button button-primary" data-action="edit" data-id="${attr(p.id)}">
          <i data-lucide="pencil" aria-hidden="true"></i><span>${esc(tr("edit"))}</span></button>`
@@ -1288,8 +1673,24 @@ function renderDetail() {
       <span class="near-dist">${esc(txt(n.p, "municipality"))}・${n.km < 1 ? `${Math.round(n.km * 1000)}m` : `${n.km.toFixed(1)}km`}</span></span>
     </button>`).join("");
 
+  const nav = `
+    <nav class="detail-nav" aria-label="${attr(tr("detail"))}">
+      <button type="button" class="button button-quiet" data-action="select" data-step="prev" data-id="${attr(prev?.id || "")}" ${prev ? "" : "disabled"}>
+        <i data-lucide="chevron-left" aria-hidden="true"></i><span>${esc(tr("prevWork"))}</span></button>
+      <span class="detail-pos">${at < 0 ? "" : `${at + 1} / ${rows.length}`}</span>
+      <button type="button" class="button button-quiet" data-action="select" data-step="next" data-id="${attr(next?.id || "")}" ${next ? "" : "disabled"}>
+        <span>${esc(tr("nextWork"))}</span><i data-lucide="chevron-right" aria-hidden="true"></i></button>
+    </nav>`;
+
   document.body.classList.add("detail-open");
   E.detailPanel.hidden = false;
+  /* 動画を見ている途中で作り直すと、頭に戻ってしまう。検索などでは前後の送りだけを替える */
+  const key = JSON.stringify([p.id, p.updatedAt, S.lang, S.role]);
+  if (S.world === "sound" && E.detailPanel.dataset.key === key && E.detailPanel.querySelector("iframe")) {
+    E.detailPanel.querySelector(".detail-nav").outerHTML = nav;
+    return icons();
+  }
+  E.detailPanel.dataset.key = key;
   E.detailPanel.innerHTML = `
     <div class="detail-head">
       <p class="eyebrow">${esc(tr("detail"))}${p.archive ? ` · <span class="keep-case">No.${p.archive}</span>` : ""}</p>
@@ -1299,7 +1700,8 @@ function renderDetail() {
     </div>
     <h2 class="detail-title">${p.draft ? `<span class="badge badge-draft">${esc(tr("draft"))}</span>` : ""}${esc(title)}</h2>
     <p class="detail-place"><i data-lucide="map-pin" aria-hidden="true"></i>${esc(txt(p, "municipality"))}</p>
-    ${shots.length ? `<div class="detail-gallery">${gallery}</div>` : ""}
+    ${worldTabs(p)}
+    <div class="stage">${stage(p)}</div>
     <p class="detail-body">${esc(readableBody(p))}</p>
     ${tagChips ? `<div class="chips detail-tags">${tagChips}</div>` : ""}
     <dl class="detail-meta">
@@ -1310,22 +1712,148 @@ function renderDetail() {
     <div class="detail-actions">
       <button type="button" class="button button-ghost" data-action="share" data-id="${attr(p.id)}">
         <i data-lucide="share-2" aria-hidden="true"></i><span>${esc(tr("share"))}</span></button>
-      ${valid(p.lat, p.lng) ? `<a class="button button-ghost" target="_blank" rel="noopener noreferrer"
-        href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}">
-        <i data-lucide="navigation" aria-hidden="true"></i><span>${esc(tr("route"))}</span></a>` : ""}
+      ${routeLink(p)}
       <button type="button" class="button button-ghost" data-action="card" data-id="${attr(p.id)}">
         <i data-lucide="image-down" aria-hidden="true"></i><span>${esc(tr("cardImage"))}</span></button>
       ${editBtn}
     </div>
-    <nav class="detail-nav" aria-label="${attr(tr("detail"))}">
-      <button type="button" class="button button-quiet" data-action="select" data-id="${attr(prev?.id || "")}" ${prev ? "" : "disabled"}>
-        <i data-lucide="chevron-left" aria-hidden="true"></i><span>${esc(tr("prevWork"))}</span></button>
-      <span class="detail-pos">${at + 1} / ${rows.length}</span>
-      <button type="button" class="button button-quiet" data-action="select" data-id="${attr(next?.id || "")}" ${next ? "" : "disabled"}>
-        <span>${esc(tr("nextWork"))}</span><i data-lucide="chevron-right" aria-hidden="true"></i></button>
-    </nav>
+    ${nav}
     ${near ? `<section class="detail-near"><h3 class="block-title">${esc(tr("nearby"))}</h3><div class="near-list">${near}</div></section>` : ""}`;
   icons();
+}
+
+function placeText(p) {
+  return p.locationText || (valid(p.lat, p.lng) ? `${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}` : "");
+}
+
+function routeLink(p) {
+  if (!valid(p.lat, p.lng)) return "";
+  return `<a class="button button-ghost" target="_blank" rel="noopener noreferrer" data-action="route"
+    href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}">
+    <i data-lucide="navigation" aria-hidden="true"></i><span>${esc(tr("route"))}</span></a>`;
+}
+
+/* ---- 作品・原風景・音・現地 ----
+   同じ場所を4つの見かたで開く。切り替えは、原風景か動画がある作品にだけ出す。
+   最初に見せるのは必ず作品で、原風景は見る人が自分で開く。 */
+
+const WORLDS = {
+  art: ["ART", "worldArt"],
+  reality: ["REALITY", "worldReality"],
+  sound: ["SOUND", "worldSound"],
+  visit: ["VISIT", "worldVisit"],
+};
+
+function worldsOf(p) {
+  const reality = scenesOf(p).length > 0;
+  const sound = !!videoId(p.video);
+  if (!reality && !sound) return ["art"];
+  return ["art", reality && "reality", sound && "sound", "visit"].filter(Boolean);
+}
+
+/* 原風景の写真を撮影日の順に並べる。日付のないものは最後 */
+function scenesOf(p) {
+  return [...(Array.isArray(p.scenes) ? p.scenes : [])].filter((x) => x?.src)
+    .sort((a, b) => (a.takenAt || "9999").localeCompare(b.takenAt || "9999"));
+}
+
+function worldTabs(p) {
+  const list = worldsOf(p);
+  if (!list.includes(S.world)) S.world = "art";
+  if (list.length < 2) return "";
+  return `<div class="segmented worlds" role="group" aria-label="${attr(tr("worlds"))}">${list.map((w) => `
+    <button type="button" class="segment" data-action="world" data-world="${w}" aria-pressed="${w === S.world}">
+      <span class="world-en" aria-hidden="true">${WORLDS[w][0]}</span><span>${esc(tr(WORLDS[w][1]))}</span></button>`).join("")}</div>`;
+}
+
+function stage(p) {
+  const title = txt(p, "title");
+  const frame = (src, label, index) => `
+    <button type="button" class="thumb" data-action="lightbox" data-src="${attr(src)}" data-caption="${attr(label)}"
+      data-index="${index}" aria-label="${attr(label)}">
+      <img src="${attr(src)}" alt="${attr(label)}" loading="lazy">
+    </button>`;
+
+  if (S.world === "reality") {
+    const rows = scenesOf(p);
+    const x = rows[S.scene] || rows[0];
+    const about = [showDate(x.takenAt), facing(x.heading)].filter(Boolean).join("・");
+    const times = rows.length > 1 ? `
+      <div class="chips times" role="group" aria-label="${attr(tr("takenAt"))}">${rows.map((r, i) => `
+        <button type="button" class="chip chip-sm${r === x ? " is-on" : ""}" data-action="time" data-index="${i}"
+          aria-pressed="${r === x}">${esc(showDate(r.takenAt, true) || String(i + 1))}</button>`).join("")}</div>` : "";
+    return `<div class="detail-gallery">${frame(x.src, `${title}（${tr("worldReality")}）`, 0)}</div>
+      ${about ? `<p class="stage-note"><i data-lucide="camera" aria-hidden="true"></i>${esc(about)}</p>` : ""}${times}`;
+  }
+
+  if (S.world === "sound") {
+    const id = videoId(p.video);
+    const at = videoStart(p.video);
+    return `<div class="stage-video"><iframe title="${attr(`${title}（${tr("worldSound")}）`)}"
+        src="https://www.youtube-nocookie.com/embed/${id}?rel=0&playsinline=1${at ? `&start=${at}` : ""}"
+        allow="fullscreen; picture-in-picture; encrypted-media" allowfullscreen
+        referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+      <p class="stage-note"><a href="https://www.youtube.com/watch?v=${id}${at ? `&t=${at}s` : ""}" target="_blank"
+        rel="noopener noreferrer" data-action="youtube">${esc(tr("onYouTube"))}</a></p>`;
+  }
+
+  if (S.world === "visit") {
+    const way = facing(scenesOf(p)[0]?.heading);
+    return `<div class="stage-visit">
+        <p class="value">${esc(placeText(p))}</p>
+        ${way ? `<p class="stage-note"><i data-lucide="compass" aria-hidden="true"></i>${esc(way)}</p>` : ""}
+        <button type="button" class="button button-primary" data-action="locate">
+          <i data-lucide="map-pinned" aria-hidden="true"></i><span>${esc(tr("showOnMap"))}</span></button>
+        ${routeLink(p)}
+      </div>`;
+  }
+
+  const shots = p.photos || [];
+  return shots.length ? `<div class="detail-gallery">${shots.map((x, i) =>
+    frame(x.src, shots.length > 1 ? `${title}（${i + 1}/${shots.length}）` : title, i)).join("")}</div>` : "";
+}
+
+/* 切り替えの部分だけを描き直す。読んでいた位置とフォーカスはそのまま残る */
+function paintStage() {
+  const p = S.spots.find((x) => x.id === S.selected);
+  if (!p) return;
+  E.detailPanel.querySelector(".stage").innerHTML = stage(p);
+  E.detailPanel.querySelectorAll("[data-world]").forEach((b) =>
+    b.setAttribute("aria-pressed", String(b.dataset.world === S.world)));
+  icons();
+}
+
+function openWorld(world) {
+  if (world === S.world) return;
+  S.world = world;
+  track("open_world", { world, spot_id: S.selected });
+  paintStage();
+  if (world === "visit") locate(false);
+}
+
+/* 地図を現地まで寄せる */
+function locate(scroll = true) {
+  const p = S.spots.find((x) => x.id === S.selected);
+  if (!p || !S.map || !valid(p.lat, p.lng)) return;
+  S.map.setView([p.lat, p.lng], 16, { animate: !reducedMotion() });
+  if (scroll && narrow()) $("map").scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" });
+}
+
+/* 撮影したときの向き（写真に記録された方位）を、8方位の言葉にする */
+function facing(deg) {
+  if (!Number.isFinite(deg)) return "";
+  return tr("facing", { dir: tr("directions").split(",")[Math.round(deg / 45) % 8] });
+}
+
+function videoId(url) {
+  const m = String(url || "").match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#\s]*&)?v=|shorts\/|embed\/|live\/))([\w-]{11})(?![\w-])/);
+  return m ? m[1] : "";
+}
+
+/* ?t=95 や ?t=1m35s を秒にする。長い動画の、その場所の場面から始められる */
+function videoStart(url) {
+  const m = String(url || "").match(/[?&#](?:t|start)=(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?(?=&|#|$)/);
+  return m ? Number(m[1] || 0) * 3600 + Number(m[2] || 0) * 60 + Number(m[3] || 0) : 0;
 }
 
 /* 選んだ作品に近い順に n 件返す */
@@ -1338,11 +1866,14 @@ function nearbySpots(p, n) {
     .slice(0, n);
 }
 
-function showDate(iso) {
+function showDate(iso, monthOnly = false) {
   const d = new Date(iso || "");
   if (Number.isNaN(d.getTime())) return "";
+  /* 日付だけの値は世界時の0時になる。見る人の時差で前日にずれないようにする */
+  const zone = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? { timeZone: "UTC" } : {};
+  const form = monthOnly ? { year: "numeric", month: "long" } : { dateStyle: "long" };
   try {
-    return new Intl.DateTimeFormat(S.lang === "zh" ? "zh-CN" : S.lang, { dateStyle: "long" }).format(d);
+    return new Intl.DateTimeFormat(S.lang === "zh" ? "zh-CN" : S.lang, { ...form, ...zone }).format(d);
   } catch {
     return d.toISOString().slice(0, 10);
   }
@@ -1352,18 +1883,29 @@ function detailClick(ev) {
   const act = ev.target.closest("[data-action]");
   if (!act) return;
   const a = act.dataset.action;
-  if (a === "close") { S.selected = ""; list(); renderDetail(); syncUrl(); return; }
+  if (a === "close") { setSelected(""); list(); renderDetail(); icons(); syncUrl(); return; }
+  if (a === "world") return openWorld(act.dataset.world);
+  if (a === "time") {
+    S.scene = Number(act.dataset.index);
+    paintStage();
+    return E.detailPanel.querySelector(".times [aria-pressed='true']")?.focus();
+  }
+  if (a === "locate") return locate();
+  if (a === "route" || a === "youtube") return track(a === "route" ? "open_route" : "open_youtube", { spot_id: S.selected });
   if (a === "lightbox") return openLightbox(act.dataset.src, act.dataset.caption, Number(act.dataset.index || 0));
   if (a === "edit") return editSpot(act.dataset.id);
   if (a === "share") return share(act.dataset.id);
   if (a === "card") return exportCard(act.dataset.id);
-  if (a === "select" && act.dataset.id) return selectSpot(act.dataset.id, false);
+  if (a === "select" && act.dataset.id) {
+    const step = act.dataset.step;
+    selectSpot(act.dataset.id, false);
+    /* 描き直しで消えたボタンにフォーカスを戻し、続けて送れるようにする */
+    if (step) E.detailPanel.querySelector(`[data-step="${step}"]:not([disabled])`)?.focus({ preventScroll: true });
+    return;
+  }
   if (a === "tag") {
-    const t = act.dataset.tag;
-    S.tags.has(t) ? S.tags.delete(t) : S.tags.add(t);
-    S.fitKey = "";
-    render();
-    syncUrl();
+    S.show = "";
+    toggleTag(act.dataset.tag);
   }
 }
 
@@ -1398,6 +1940,9 @@ function initMap() {
     })
     : L.layerGroup();
   S.layer.addTo(S.map);
+  S.trail = L.layerGroup().addTo(S.map);
+  /* 詳細や編集の欄が開くと地図の幅が変わる。知らせないと、選んだ作品が真ん中からずれる */
+  if (window.ResizeObserver) new ResizeObserver(() => S.map.invalidateSize({ animate: false })).observe($("map"));
   S.map.on("click", (ev) => {
     if (!S.pick) return;
     setCoord(ev.latlng.lat, ev.latlng.lng);
@@ -1408,12 +1953,16 @@ function initMap() {
 function markers() {
   if (!S.layer) return;
   S.layer.clearLayers();
+  S.trail.clearLayers();
   S.markers.clear();
-  const bounds = [];
-  filtered().forEach((p) => {
-    if (!valid(p.lat, p.lng)) return;
+  /* 企画展では、鑑賞する順に番号を付けて線でつなぐ。つくっている最中も同じに見せる */
+  const route = showRows(S.curating || showNow());
+  const rows = filtered().filter((p) => valid(p.lat, p.lng));
+  new Set([...route, ...rows]).forEach((p) => {
+    const order = route.indexOf(p) + 1;
     const mk = L.marker([p.lat, p.lng], {
-      icon: markerIcon(photo(p), p.id === S.selected),
+      icon: markerIcon(photo(p), p.id === S.selected, order),
+      order,
       alt: txt(p, "title"),
       keyboard: true,
       title: txt(p, "title"),
@@ -1422,22 +1971,35 @@ function markers() {
     });
     mk.on("click", () => selectSpot(p.id, false));
     mk.on("keypress", () => selectSpot(p.id, true));
-    S.layer.addLayer(mk);
+    (order ? S.trail : S.layer).addLayer(mk);
     S.markers.set(p.id, mk);
-    bounds.push([p.lat, p.lng]);
   });
-  fitMarkers(bounds);
+  if (route.length > 1) {
+    const line = route.map((p) => [p.lat, p.lng]);
+    L.polyline(line, { className: "trail-base", weight: 8, interactive: false }).addTo(S.trail);
+    L.polyline(line, { className: "trail", weight: 4, dashArray: "1 9", interactive: false }).addTo(S.trail);
+  }
+  fitMarkers(rows.map((p) => [p.lat, p.lng]));
 }
 
-function markerIcon(src, active) {
+/* 選んだ作品の印に朱の輪を付け、手前に出す */
+function markActive(id, on) {
+  const mk = S.markers.get(id);
+  if (!mk) return;
+  mk.setIcon(markerIcon(mk.options.photoSrc, on, mk.options.order));
+  mk.setZIndexOffset(on ? 1000 : 0);
+}
+
+function markerIcon(src, active, order = 0) {
   const inner = src
     ? `<img src="${attr(src)}" alt="" loading="lazy" onerror="this.parentElement.classList.add('is-empty');this.remove()">`
     : `<i data-lucide="image" aria-hidden="true"></i>`;
   return L.divIcon({
     className: "",
-    html: `<span class="marker${active ? " is-active" : ""}"><span class="marker-frame${src ? "" : " is-empty"}">${inner}</span></span>`,
+    html: `<span class="marker${active ? " is-active" : ""}${order ? " is-ordered" : ""}"><span class="marker-frame${src ? "" : " is-empty"}">${inner}</span>${order
+      ? `<span class="order">${order}</span>` : ""}</span>`,
     iconSize: [50, 60],
-    iconAnchor: [25, 60],
+    iconAnchor: order ? [25, 22] : [25, 60], /* 道筋の線が、丸い絵の真ん中を通るように */
   });
 }
 
@@ -1480,12 +2042,13 @@ function clusterIcon(cluster) {
 
 function fitMarkers(bounds) {
   if (!S.map || !window.L) return;
-  const all = S.group === "all";
+  const all = S.group === "all" && !S.show;
   const target = all ? HOME_BOUNDS : bounds;
   if (!target.length) return;
-  const key = `${S.group}:${target.length}`;
+  const key = `${S.show || S.group}:${target.length}`;
   if (S.fitKey === key) return;
   S.fitKey = key;
+  S.map.invalidateSize({ animate: false }); /* 欄が開いて幅が変わった直後でも、いまの幅に収める */
   if (!all && bounds.length === 1) {
     S.map.setView(bounds[0], Math.max(S.map.getZoom(), 13), { animate: false });
     return;
@@ -1509,6 +2072,8 @@ function startPick() {
   S.pick = true;
   document.body.classList.add("picking");
   E.pickOnMapButton.setAttribute("aria-pressed", "true");
+  /* 狭い画面では、地図を押すまで編集パネルをたたむ（地図がパネルの下に隠れて押せないため） */
+  if (narrow()) $("map").scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" });
   status(tr("pickOnMapActive"));
 }
 
@@ -1527,7 +2092,7 @@ function saveFormDraft() {
     title: E.titleJa.value, description: E.descriptionJa.value,
     location: E.locationInfo.value, group: E.spotGroup.value,
     lat: E.latitude.value, lng: E.longitude.value,
-    takenAt: E.takenAt.value, paste: E.pasteInput.value,
+    takenAt: E.takenAt.value, paste: E.pasteInput.value, video: E.videoUrl.value,
   };
   const empty = Object.values(body).every((v) => !String(v).trim());
   try { empty ? localStorage.removeItem(FORMDRAFT) : localStorage.setItem(FORMDRAFT, JSON.stringify(body)); } catch {}
@@ -1540,11 +2105,13 @@ function restoreFormDraft() {
   E.titleJa.value = body.title || "";
   E.descriptionJa.value = body.description || "";
   E.locationInfo.value = body.location || "";
-  E.spotGroup.value = body.group || "";
+  setGroupField(body.group);
   E.latitude.value = body.lat || "";
   E.longitude.value = body.lng || "";
   E.takenAt.value = body.takenAt || "";
   E.pasteInput.value = body.paste || "";
+  E.videoUrl.value = body.video || "";
+  E.worldFields.open = !!body.video;
   return true;
 }
 
@@ -1556,8 +2123,11 @@ function resetForm() {
   S.drafts.forEach((d) => URL.revokeObjectURL(d.preview));
   S.drafts = [];
   S.keptPhotos = [];
+  S.scenes.forEach((x) => x.preview && URL.revokeObjectURL(x.preview));
+  S.scenes = [];
   S.editingId = "";
   E.spotForm.reset();
+  E.worldFields.open = false;
   E.photoFile.value = "";
   E.deleteButton.hidden = true;
   E.takenAt.value = "";
@@ -1566,21 +2136,27 @@ function resetForm() {
   E.submitLabel.textContent = tr("save");
   E.editingNotice.hidden = true;
   E.spotForm.classList.remove("is-batch");
+  clearFormStatus();
   stopPick();
   renderPhotoFields();
+  renderScenes();
 }
 
 function editSpot(id) {
   const p = S.spots.find((x) => x.id === id);
   if (!p) return;
+  if (S.curating) closeShowPanel();
   resetForm();
   S.editingId = id;
-  S.selected = id;
+  setSelected(id);
   S.keptPhotos = (p.photos || []).map((x) => ({ ...x }));
+  S.scenes = scenesOf(p).map((x) => ({ ...x }));
+  E.videoUrl.value = p.video || "";
+  E.worldFields.open = !!(S.scenes.length || p.video);
   E.titleJa.value = p.title?.ja || "";
   E.descriptionJa.value = p.description?.ja || "";
   E.locationInfo.value = p.locationText || (valid(p.lat, p.lng) ? `${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}` : "");
-  E.spotGroup.value = p.group || p.municipality?.ja || "";
+  setGroupField(p.group || p.municipality?.ja);
   E.latitude.value = valid(p.lat, p.lng) ? p.lat.toFixed(6) : "";
   E.longitude.value = valid(p.lat, p.lng) ? p.lng.toFixed(6) : "";
   E.takenAt.value = p.takenAt || "";
@@ -1627,6 +2203,60 @@ async function filesChanged(ev) {
   }
   renderPhotoFields();
   saveFormDraft();
+}
+
+/* ---- 原風景の写真 ----
+   作品とは別に持つ。撮影日と撮影した向きは写真の記録から読み、直せるようにする。 */
+
+async function scenesChanged() {
+  const files = [...E.sceneFile.files];
+  E.sceneFile.value = "";
+  const scenes = S.scenes; /* 読んでいる間に画面を閉じても、次の投稿に混ざらないように */
+  let broken = false;
+  for (const file of files) {
+    const preview = URL.createObjectURL(file);
+    if (!(await loadImage(preview).catch(() => null))) {
+      URL.revokeObjectURL(preview);
+      broken = true;
+      continue;
+    }
+    const ex = await readExif(file).catch(() => null);
+    scenes.push({ file, preview, takenAt: ex?.taken || "", heading: ex?.heading });
+    /* 絵には撮影地点が残らないので、原風景の写真から補う */
+    if (valid(ex?.lat, ex?.lng) && !E.locationInfo.value.trim()) {
+      setCoord(ex.lat, ex.lng);
+      status(tr("exifLocation"));
+    }
+  }
+  renderScenes();
+  icons();
+  if (broken) status(tr("sceneUnreadable"));
+}
+
+function renderScenes() {
+  E.sceneList.innerHTML = S.scenes.map((x, i) => `
+    <li class="scene-item">
+      <img src="${attr(x.preview || x.src)}" alt="${attr(`${tr("worldReality")} ${i + 1}`)}">
+      <div class="scene-fields">
+        <input type="date" data-scene="${i}" value="${attr(x.takenAt || "")}" aria-label="${attr(tr("sceneDate", { index: i + 1 }))}">
+        ${facing(x.heading) ? `<span class="hint">${esc(facing(x.heading))}</span>` : ""}
+      </div>
+      <button type="button" class="icon-button" data-scene-remove="${i}" aria-label="${attr(tr("removeScene", { index: i + 1 }))}">
+        <i data-lucide="x" aria-hidden="true"></i></button>
+    </li>`).join("");
+}
+
+/* 市区町村の選択肢。書き方の違いで一覧が割れないよう、決まった名前からだけ選ぶ */
+function paintGroupOptions() {
+  const now = E.spotGroup.value;
+  E.spotGroup.innerHTML = `<option value="">${esc(tr("groupAuto"))}</option>${[...MUNICIPAL, REGION].map((m) =>
+    `<option value="${attr(m.ja)}">${esc(m[S.lang])}</option>`).join("")}`;
+  setGroupField(now);
+}
+
+function setGroupField(name) {
+  E.spotGroup.value = name || "";
+  if (E.spotGroup.selectedIndex < 0) E.spotGroup.value = ""; /* 一覧にない書き方は、自動の判定に任せる */
 }
 
 /* ---- 写真の EXIF ----
@@ -1717,6 +2347,7 @@ function readTiff(v, base) {
       if (tag === 2) lat = rationals(e);
       if (tag === 3) lngRef = ascii(e);
       if (tag === 4) lng = rationals(e);
+      if (tag === 17) [res.heading] = rationals(e).map((d) => Math.round(d) % 360);
     });
     if (lat?.length === 3 && lng?.length === 3) {
       res.lat = dms(lat[0], lat[1], lat[2], latRef);
@@ -1811,7 +2442,6 @@ function applyPaste() {
     if (r.title) E.titleJa.value = r.title;
     if (r.description) E.descriptionJa.value = r.description;
     if (r.location) E.locationInfo.value = r.location;
-    if (r.group) E.spotGroup.value = r.group;
     const c = coords(r.location);
     if (c) setCoord(c.lat, c.lng, false);
   }
@@ -1826,12 +2456,17 @@ async function saveForm(ev) {
   const editing = S.editingId ? S.spots.find((x) => x.id === S.editingId) : null;
   const entries = buildEntries(editing);
   if (!entries.length || entries.some((e) => !e.title || !e.c)) return status(tr("invalidLocation"));
+  /* 原風景と動画は1点の作品に付けるもの。まとめて投稿するときは、欄ごと隠れている */
+  const single = !isBatch();
+  const video = single ? E.videoUrl.value.trim() : "";
+  if (video && !videoId(video)) return status(tr("videoInvalid"));
 
   const before = S.spots;
   const next = [...S.spots];
   status(tr("saving"));
   E.submitButton.disabled = true;
   try {
+    await loadAreas();
     for (let i = 0; i < entries.length; i++) {
       const { drafts, title, description, locationText, c } = entries[i];
       const id = editing ? editing.id : idNew();
@@ -1839,8 +2474,13 @@ async function saveForm(ev) {
       for (let k = 0; k < drafts.length; k++) {
         if (drafts[k]?.file) photos.push(await makePhoto(drafts[k].file, id, photos.length));
       }
-      const muni = inferMunicipality([E.spotGroup.value, title, description, locationText].join("\n"), c.lat, c.lng);
-      const manualGroup = E.spotGroup.value.trim();
+      /* 失敗してやり直すときに二重に送らないよう、送り終えたものから置き換える */
+      for (let k = 0; single && k < S.scenes.length; k++) S.scenes[k] = await makeScene(S.scenes[k], id, k);
+      const scenes = single ? S.scenes.map(({ preview, ...x }) => x) : [];
+      /* 場所だけを直したときは、前の分類を引きずらずに判定し直す */
+      const moved = editing && E.spotGroup.value === editing.group && distanceKm(editing.lat, editing.lng, c.lat, c.lng) > 0.05;
+      const chosen = !moved && [...MUNICIPAL, REGION].find((m) => m.ja === E.spotGroup.value);
+      const muni = chosen ? namesOf(chosen) : inferMunicipality([title, description, locationText].join("\n"), c.lat, c.lng);
       const spot = {
         id,
         createdAt: editing?.createdAt || new Date().toISOString(),
@@ -1848,7 +2488,7 @@ async function saveForm(ev) {
         title: titleObj(title, description),
         description: bodyObj(description),
         municipality: muni,
-        group: manualGroup || muni.ja,
+        group: muni.ja,
         locationText,
         lat: c.lat,
         lng: c.lng,
@@ -1856,6 +2496,8 @@ async function saveForm(ev) {
       };
       const taken = E.takenAt.value.trim() || drafts.find((d) => d?.taken)?.taken || editing?.takenAt || "";
       if (taken) spot.takenAt = taken;
+      if (scenes.length) spot.scenes = scenes;
+      if (video) spot.video = video;
       if (E.draftToggle.checked) spot.draft = true;
       if (editing) {
         const at = next.findIndex((x) => x.id === id);
@@ -1919,7 +2561,7 @@ async function removeSpot(id) {
   if (!window.confirm(tr("deleteConfirm", { title: txt(p, "title") }))) return;
   const before = S.spots;
   S.spots = S.spots.filter((x) => x.id !== id);
-  S.selected = "";
+  setSelected("");
   status(tr("saving"));
   try {
     await syncGh("Delete Noto map post");
@@ -2009,35 +2651,35 @@ function useCurrentPosition() {
   );
 }
 
+/* 貼り付けた文章を、座標1つにつき1作品として分ける。番号とハッシュタグは座標の後ろに
+   書かれるので、その並びが終わったところで次の作品と区切る。 */
 function parsePaste(text) {
   const src = String(text || "").trim();
   if (!src) return [];
   const ms = coordMatches(src);
   if (!ms.length) return [record(src, "")];
-  return ms.map((m, i) => record(
-    src.slice(i ? ms[i - 1].index + ms[i - 1].text.length : 0, ms[i + 1]?.index ?? src.length).trim(),
-    m.text,
-  ));
+  let from = 0;
+  return ms.map((m, i) => {
+    const end = m.index + m.text.length;
+    const tail = src.slice(end).match(/^.*(?:\n[^\S\n]*(?:(?:#|Archive\s*\d).*)?)*/i)[0].length;
+    const to = i === ms.length - 1 ? src.length : Math.min(end + tail, ms[i + 1].index);
+    const block = src.slice(from, to);
+    from = to;
+    return record(block, m.text);
+  });
 }
 
+/* 題名と座標には専用の欄がある。それ以外は、番号もハッシュタグも説明に残す。
+   落とすと、番号のない作品、作家や様式で探せない作品になってしまう。 */
 function record(block, ctext) {
-  const lines = block.split(/\r?\n/).map((x) => x.trim()).filter(Boolean)
+  const lines = block.split(/\r?\n/).map((x) => x.trim())
     .filter((x) => !/^(タイトル|位置情報|詳細|説明|title|location|description)$/i.test(x));
-  const ci = lines.findIndex((x) => x.includes(ctext));
-  const before = ci >= 0 ? lines.slice(0, ci) : lines;
-  const after = ci >= 0 ? lines.slice(ci + 1) : [];
-  const group = [...before, ...after].find(isPlaceLine) || "";
-  const title = [...before].reverse().find((x) => x !== group && /【|｜|[぀-ヿ㐀-鿿]/.test(x) && x.length <= 120)
-    || before.filter((x) => x !== group).pop() || "";
-  const description = [...before, ...after]
-    .filter((x) => x !== group && x !== title && !x.startsWith("#") && !/^Archive\s+\d+/i.test(x))
-    .join("\n");
-  return { title, description, location: ctext, group };
-}
-
-function isPlaceLine(line) {
-  const s = line.toLowerCase();
-  return MUNICIPAL.some((m) => s.includes(m.ja.toLowerCase()) || m.aliases.some((a) => s.includes(a.toLowerCase())));
+  const ci = ctext ? lines.findIndex((x) => normalizeCoordText(x).includes(ctext)) : -1;
+  const before = (ci >= 0 ? lines.slice(0, ci) : lines).filter((x) => x && !isMetaLine(x) && !isPlaceLine(x));
+  const title = (ci >= 0 ? [...before].reverse() : before)
+    .find((x) => /[【｜\u3040-\u30ff\u3400-\u9fff]/.test(x) && x.length <= 120) || before.pop() || "";
+  const description = lines.filter((x, i) => i !== ci && (!x || x !== title)).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  return { title, description, location: ctext };
 }
 
 /* ---- 自治体の判定 ---- */
@@ -2112,18 +2754,77 @@ function distanceKm(aLat, aLng, bLat, bLng) {
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-/* 判定の順番
-   1. 本文に地名が1つ      → それを採る
-   2. 本文に地名が複数      → 複数の市町にまたがる作品。そのうち写真の位置に
-                             最も近いものを採る（役所からの距離で判断しない）
-   3. 本文に地名が無い      → 最寄りの自治体。30kmより遠ければ「能登半島」 */
-function inferMunicipality(text, lat, lng) {
-  const hits = textMatches(text).map((h) => h.m);
-  const m = hits.length === 1 ? hits[0]
-    : hits.length > 1 ? nearestOf(hits, lat, lng)
-    : inferByCoords(lat, lng);
-  return m ? { ja: m.ja, en: m.en, ko: m.ko, zh: m.zh } : { ...REGION };
+/* ---- 市町の境界 ----
+   役所からの距離で決めると、市境や金沢市内の作品が隣の市町に入ってしまう。
+   data/areas.json は国土数値情報の行政区域を軽くしたもの。編集のときにだけ読む。 */
+
+let areas = null;
+
+async function loadAreas() {
+  if (areas) return;
+  try {
+    const r = await fetch(AREAS);
+    if (r.ok) useAreas(await r.json());
+  } catch (e) {
+    console.warn("areas", e); /* 読めなければ、役所からの距離で決める */
+  }
 }
+
+function useAreas(j) {
+  areas = MUNICIPAL.filter((m) => j?.areas?.[m.ja]).map((m) => ({ m, rings: j.areas[m.ja] }));
+}
+
+/* 座標に近い市町を、近い順に返す。中にあるものは km が 0。境界を読めていなければ null */
+function areasNear(lat, lng) {
+  if (!areas?.length || !valid(lat, lng)) return null;
+  return areas.map(({ m, rings }) => ({ m, km: ringsKm(rings, lat, lng) })).sort((a, b) => a.km - b.km);
+}
+
+/* 輪の中なら 0、外なら縁までの距離(km) */
+function ringsKm(rings, lat, lng) {
+  const kx = 111.32 * Math.cos((lat * Math.PI) / 180);
+  const ky = 110.98;
+  let best = Infinity;
+  for (const r of rings) {
+    let inside = false;
+    for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+      const ax = (r[j] - lng) * kx;
+      const ay = (r[j + 1] - lat) * ky;
+      const bx = (r[i] - lng) * kx;
+      const by = (r[i + 1] - lat) * ky;
+      if ((ay > 0) !== (by > 0) && ax + ((bx - ax) * ay) / (ay - by) > 0) inside = !inside;
+      const dx = bx - ax;
+      const dy = by - ay;
+      const t = Math.min(1, Math.max(0, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)));
+      best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy));
+    }
+    if (inside) return 0;
+  }
+  return best;
+}
+
+/* 判定の順番
+   1. 座標がどの市町の中にあるか。海の上なら、1.5km以内でいちばん近い市町
+      市境のそばだけは、本文に市町の名前が1つだけ書いてあればそれを採る
+   2. 座標がどの市町からも遠い → 本文の地名。複数あれば近いほう
+   境界のデータを読めなかったときは、本文の地名、最寄りの役所の順に決める。 */
+function inferMunicipality(text, lat, lng) {
+  const named = textMatches(text).map((h) => h.m);
+  const near = areasNear(lat, lng);
+  let m = null;
+  if (near && near[0].km <= COAST_KM) {
+    const s = String(text || "").toLowerCase();
+    const edge = near.filter((a) => a.km <= EDGE_KM && [a.m.ja, a.m.en].some((n) => hasTerm(s, n.toLowerCase())));
+    m = edge.length === 1 ? edge[0].m : near[0].m;
+  } else {
+    m = named.length === 1 ? named[0]
+      : named.length > 1 ? nearestOf(named, lat, lng)
+      : near ? null : inferByCoords(lat, lng);
+  }
+  return namesOf(m || REGION);
+}
+
+function namesOf({ ja, en, ko, zh }) { return { ja, en, ko, zh }; }
 
 /* ---- 市区町村の一括付け替え ---- */
 
@@ -2154,7 +2855,7 @@ async function applyBulk(ev) {
   const before = S.spots;
   const ids = new Set(rows.map((p) => p.id));
   S.spots = S.spots.map((p) => (ids.has(p.id)
-    ? { ...p, municipality: { ja: to.ja, en: to.en, ko: to.ko, zh: to.zh }, group: to.ja, updatedAt: new Date().toISOString() }
+    ? { ...p, municipality: namesOf(to), group: to.ja, updatedAt: new Date().toISOString() }
     : p));
   status(tr("saving"));
   try {
@@ -2273,7 +2974,7 @@ async function syncGh(message) {
   for (const spot of S.spots) mine.push({ ...bare(spot), photos: await persistPhotos(spot) });
   let rows = mine;
   await retryConflict(async () => {
-    const cur = await readPosts();
+    const cur = await readRows(DATA);
     rows = cur ? overlay(cur.rows, mine) : mine;
     await putGh(DATA, b64(`${JSON.stringify(rows, null, 2)}\n`), message, cur?.sha || null, true);
   });
@@ -2307,14 +3008,14 @@ function overlay(remote, mine) {
   ].sort((a, b) => at(b) - at(a));
 }
 
-async function readPosts() {
-  const cur = await getGh(DATA);
+async function readRows(path) {
+  const cur = await getGh(path);
   if (!cur) return null;
   /* 1MB を超えたファイルは中身が付いてこないので、別の窓口から読む */
   const { content } = cur.content ? cur : await callGh(`git/blobs/${cur.sha}`);
   const bytes = Uint8Array.from(atob(content.replace(/\s/g, "")), (c) => c.charCodeAt(0));
   const rows = JSON.parse(new TextDecoder().decode(bytes));
-  if (!Array.isArray(rows)) throw new Error(DATA);
+  if (!Array.isArray(rows)) throw new Error(path);
   return { rows, sha: cur.sha };
 }
 
@@ -2367,7 +3068,7 @@ ${live.map((p) => `  <url><loc>${esc2(`${site}?id=${p.id}`)}</loc><lastmod>${whe
 <rss version="2.0"><channel>
     <title>のとのおと美術館デジタルマップ</title>
     <link>${esc2(site)}</link>
-    <description>能登半島と氷見市の風景を写真と位置情報で記録するデジタル美術館</description>
+    <description>能登と氷見で出会った風景を、美術史のさまざまな視点から描き直すデジタル美術館</description>
     <language>ja</language>
     <lastBuildDate>${new Date().toUTCString()}</lastBuildDate>
 ${items}
@@ -2406,13 +3107,24 @@ async function makePhoto(file, spotId, index) {
   return { src: raw(path), alt: file.name, path };
 }
 
-function prepImage(file) {
+/* 原風景の写真。縮めて作り直すので、撮影地点などの埋め込み情報は消える。ファイル名も残さない */
+async function makeScene(x, spotId, index) {
+  if (!x.file) return x;
+  const { file, ...rest } = x;
+  const p = await prepImage(file, true);
+  const path = `${SCENES}/${Date.now()}-${spotId}-${index + 1}.${p.ext}`;
+  await retryConflict(() => putGh(path, p.base64, `Add Noto map scene ${spotId}`, null, true));
+  return { ...rest, src: raw(path), path };
+}
+
+/* strict のときは、開けない写真をそのまま送らずに止める */
+function prepImage(file, strict = false) {
   return new Promise((resolve, reject) => {
-    const fallback = () => readDataUrl(file).then(
+    const fallback = () => (strict ? reject(new Error(tr("sceneUnreadable"))) : readDataUrl(file).then(
       (dataUrl) => resolve({ dataUrl, base64: dataUrl.split(",")[1] || "", ext: ext(file) }),
       reject,
-    );
-    if (!file.type.startsWith("image/") || /hei[cf]/i.test(file.name)) return fallback();
+    ));
+    if (!strict && (!file.type.startsWith("image/") || /hei[cf]/i.test(file.name))) return fallback();
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
@@ -2659,8 +3371,16 @@ function norm(p) {
 const TAG_SKIP = /^(NotoNoOtoMuseum|CentralNotoPeninsula)$/i;
 
 function hashtags(body) {
-  return [...String(body || "").matchAll(/#([A-Za-z][A-Za-z0-9]*)/g)].map((m) => m[1]);
+  return [...String(body || "").normalize("NFC").matchAll(/#([A-Za-z][A-Za-z0-9\u00C0-\u024F]*)/g)].map((m) => m[1]);
 }
+
+/* 同じ作家の書き方の違いをそろえる。そろえないと、絞り込みが2つに割れる */
+const ARTIST_ALIAS = {
+  HirayamaIkuo: "IkuoHirayama", LeonardFoujita: "TsuguharuFoujita", Millet: "JeanFrancoisMillet", Munch: "EdvardMunch",
+  Picasso: "PabloPicasso", ReneMagritte: "RenéMagritte", Seurat: "GeorgesSeurat", VanGogh: "VincentVanGogh",
+};
+
+function artistName(tag) { return ARTIST_ALIAS[tag] || tag; }
 
 function isPlaceTag(tag) {
   if (/(City|Town|Village)$/.test(tag)) return true;
@@ -2669,7 +3389,7 @@ function isPlaceTag(tag) {
 }
 
 function parseArtists(body) {
-  return [...new Set(hashtags(body).filter((t) => /^InspiredBy./.test(t)).map((t) => t.slice(10)))];
+  return [...new Set(hashtags(body).filter((t) => /^InspiredBy./.test(t)).map((t) => artistName(t.slice(10))))];
 }
 
 function parseTopics(body) {
@@ -2677,13 +3397,13 @@ function parseTopics(body) {
 }
 
 function parseArchive(body) {
-  const m = String(body || "").match(/Archive\s+(\d+)/i);
+  const m = String(body || "").match(/Archive\s*(\d+)/i);
   return m ? Number(m[1]) : null;
 }
 
 /* 人名タグを読みやすく割る: PaulKlee → Paul Klee */
 function spaceCamel(s) {
-  return String(s).replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/\s+/g, " ").trim();
+  return String(s).replace(/([a-z0-9\u00DF-\u00FF])([A-Z])/g, "$1 $2").replace(/\s+/g, " ").trim();
 }
 
 /* ---- 多言語 ----
@@ -2703,7 +3423,7 @@ function isPlaceLine(line) {
 }
 
 function isMetaLine(line) {
-  return !line || line.startsWith("#") || /^Archive\s+\d+/i.test(line) || !!coords(line);
+  return !line || line.startsWith("#") || /^Archive\s*\d+/i.test(line) || !!coords(line);
 }
 
 /* 本文から作者自身の英訳を取り出す */
@@ -2747,10 +3467,10 @@ function readableBody(p) {
   return txt(p, "description")
     .split(/\r?\n/)
     .filter((l) => {
-      const t = l.trim();
+      const t = normalizeCoordText(l).trim();
       if (!t) return true;
       if (t.startsWith("#")) return false;
-      if (/^Archive\s+\d+/i.test(t)) return false;
+      if (/^Archive\s*\d+/i.test(t)) return false;
       if (coords(t) && t.replace(/[\d\s°'"NSEW.,+-]/gi, "") === "") return false;
       return true;
     })
@@ -2766,6 +3486,8 @@ function txt(p, key) {
 
 /* 市区町村・タグ・検索語の3つで絞り、選ばれた順に並べる */
 function filtered(id = S.group) {
+  const show = showNow();
+  if (show) return showRows(show); /* 企画展の中では、企画した人が決めた順 */
   let rows = S.spots;
   if (S.role !== "editor") rows = rows.filter((p) => !p.draft);
   if (id !== "all") rows = rows.filter((p) => gid(p.group || p.municipality?.ja) === id);
@@ -2789,7 +3511,8 @@ function searchText(p) {
 }
 
 function sortRows(rows) {
-  const at = (s) => Date.parse(s?.updatedAt || s?.createdAt || "") || 0;
+  /* 新着順は、作品が加わった順。原風景を足すなど、あとから直しても先頭には来ない */
+  const at = (s) => Date.parse(s?.createdAt || s?.updatedAt || "") || 0;
   const copy = [...rows];
   if (S.sort === "old") return copy.sort((a, b) => at(a) - at(b));
   if (S.sort === "archive") return copy.sort((a, b) => (a.archive ?? 1e9) - (b.archive ?? 1e9) || at(b) - at(a));
@@ -2820,7 +3543,7 @@ function valid(lat, lng) {
     && !(lat === 0 && lng === 0);
 }
 
-function idNew() { return `spot-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`; }
+function idNew(kind = "spot") { return `${kind}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`; }
 function gid(s) { return String(s || "all").toLowerCase().replace(/\s+/g, "-"); }
 function ext(file) {
   const m = file.name.match(/\.([a-z0-9]+)$/i);
@@ -2863,6 +3586,9 @@ function trackHeaderHeight() {
   if (window.ResizeObserver) new ResizeObserver(set).observe(bar);
   window.addEventListener("resize", set);
 }
+
+/* 縦に積む画面幅か */
+function narrow() { return window.matchMedia("(max-width: 860px)").matches; }
 
 function reducedMotion() {
   return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -2920,6 +3646,7 @@ function openLightbox(src, caption, index = 0) {
   S.lightRows = filtered();
   S.lightAt = S.lightRows.findIndex((x) => x.id === S.selected);
   S.lightShot = index;
+  S.lightReal = S.world === "reality";
   E.lightbox.setAttribute("aria-hidden", "false");
   document.body.classList.add("modal-open");
   paintLightbox(src, caption);
@@ -2934,6 +3661,36 @@ function paintLightbox(src, caption) {
   E.lightboxPrev.disabled = !(S.lightAt > 0);
   E.lightboxNext.disabled = !(S.lightAt >= 0 && S.lightAt < rows.length - 1);
   E.lightboxPos.textContent = rows.length ? `${S.lightAt + 1} / ${rows.length}` : "";
+  E.lightboxSwap.hidden = !!S.curating || !lightScene();
+  E.lightboxSwapText.textContent = tr(S.lightReal ? "seeArt" : "seeReality");
+  paintLightPick();
+  icons();
+}
+
+/* 企画展をつくっている間は、大きく見ながら加えられる */
+function paintLightPick() {
+  E.lightboxPick.hidden = !S.curating;
+  if (!S.curating) return;
+  const n = S.curating.works.indexOf(S.selected) + 1;
+  E.lightboxPick.setAttribute("aria-pressed", String(n > 0));
+  E.lightboxPick.innerHTML = `<i data-lucide="${n ? "check" : "plus"}" aria-hidden="true"></i><span>${esc(n ? tr("addedWork", { n }) : tr("addWork"))}</span>`;
+}
+
+/* 拡大したまま、作品と原風景を入れ替えて見比べる */
+function lightScene() {
+  const p = S.spots.find((x) => x.id === S.selected);
+  const rows = p ? scenesOf(p) : [];
+  return rows[S.scene] || rows[0] || null;
+}
+
+function swapLightbox() {
+  const p = S.spots.find((x) => x.id === S.selected);
+  const scene = lightScene();
+  if (!p || !scene) return;
+  S.lightReal = !S.lightReal;
+  if (S.lightReal) track("open_world", { world: "reality", spot_id: p.id });
+  const title = txt(p, "title");
+  paintLightbox(S.lightReal ? scene.src : photo(p), S.lightReal ? `${title}（${tr("worldReality")}）` : title);
 }
 
 /* 拡大したまま隣の作品へ送る */
@@ -2943,8 +3700,9 @@ function stepLightbox(dir) {
   if (at < 0 || at >= rows.length) return;
   S.lightAt = at;
   const p = rows[at];
-  S.selected = p.id;
+  setSelected(p.id);
   S.lightShot = 0;
+  S.lightReal = false;
   list();
   renderDetail();
   syncUrl();
@@ -2955,7 +3713,10 @@ function closeLightbox() {
   E.lightbox.setAttribute("aria-hidden", "true");
   E.lightboxImage.src = "";
   document.body.classList.remove("modal-open");
-  lastFocus?.focus();
+  /* 送っている間に一覧や詳細が描き直されていたら、いまの作品のところへ戻す */
+  const back = lastFocus?.isConnected ? lastFocus
+    : E.detailPanel.querySelector(".thumb") || E.spotList.querySelector('[aria-current="true"]');
+  back?.focus();
 }
 
 /* 消した直後だけ、戻せるようにしておく */
@@ -2989,8 +3750,14 @@ async function undoDelete() {
 function status(message) {
   E.mapStatus.textContent = message;
   E.mapStatus.classList.add("is-on");
+  /* スマホでは地図が編集画面の下に隠れるので、開いている画面の中にも出す */
+  document.querySelectorAll(".form-status").forEach((n) => { n.textContent = message; });
   clearTimeout(status.timer);
   status.timer = setTimeout(() => E.mapStatus.classList.remove("is-on"), 4000);
+}
+
+function clearFormStatus() {
+  document.querySelectorAll(".form-status").forEach((n) => { n.textContent = ""; });
 }
 
 function toast(message, withUndo = false) {
@@ -3030,7 +3797,10 @@ function loadAnalytics() {
   window.dataLayer = window.dataLayer || [];
   window.gtag = function gtag() { window.dataLayer.push(arguments); };
   window.gtag("js", new Date());
-  window.gtag("config", GA_ID, { allow_google_signals: false, allow_ad_personalization_signals: false });
+  /* 開いたときの URL を渡す。QR やリンクに付けた utm_source は、このあと画面の操作で URL から消える */
+  window.gtag("config", GA_ID, {
+    page_location: location.href, allow_google_signals: false, allow_ad_personalization_signals: false,
+  });
   const el = document.createElement("script");
   el.async = true;
   el.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(GA_ID)}`;
@@ -3064,4 +3834,476 @@ function paintAnalytics() {
 function track(name, params) {
   if (!gaLoaded || window[`ga-disable-${GA_ID}`]) return;
   try { window.gtag("event", name, params || {}); } catch { /* 計測の失敗で画面を止めない */ }
+}
+
+/* ======================== 13. 企画展 ========================
+   収蔵作品から数点を選び、順番を決め、趣旨を添えて公開する。
+   data/exhibitions.json に { id, title, curator, statement, works, draft } を並べる。
+   works は作品の id を鑑賞する順に持つだけなので、作品のデータには触れない。
+   展覧会名と趣旨の書き方は作品と同じ（「日本語【English】」と、英字だけの行）。 */
+
+const SHOW_FEW = 3; /* 欄に最初から出す数 */
+
+function normShow(x) {
+  if (!x?.id || !Array.isArray(x.works)) return null;
+  return { ...x, name: titleObj(x.title || "", ""), about: bodyObj(x.statement) };
+}
+
+async function loadShows() {
+  try {
+    const r = await fetch(`https://raw.githubusercontent.com/${REPO}/${BRANCH}/${SHOWS}?v=${Date.now()}`, { cache: "no-store" });
+    if (!r.ok && r.status !== 404) return; /* 404 は、まだ1つも作っていないとき */
+    setShows(r.ok ? await r.json() : []);
+  } catch (e) {
+    console.warn("exhibitions", e);
+  }
+}
+
+function setShows(rows) {
+  if (!Array.isArray(rows)) return;
+  S.shows = rows.map(normShow).filter(Boolean)
+    .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+  store(LS_SHOWS, JSON.stringify(rows));
+}
+
+function localShows() {
+  try {
+    const j = JSON.parse(store(LS_SHOWS) || "[]");
+    return Array.isArray(j) ? j.map(normShow).filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+}
+
+/* 下書きと、見せられる作品が1点もないものは、編集者にだけ見せる */
+function canSee(x) {
+  return S.role === "editor" || (!x.draft && showRows(x).length > 0);
+}
+
+function showNow() {
+  const x = S.show ? S.shows.find((s) => s.id === S.show) : null;
+  return x && canSee(x) ? x : null;
+}
+
+function showRows(x) {
+  if (!x) return [];
+  return x.works.map((id) => S.spots.find((p) => p.id === id))
+    .filter((p) => p && (S.role === "editor" || !p.draft));
+}
+
+/* 企画展の欄。1つ開いているときは、美術館の紹介や検索と入れ替えて、その展覧会の入口にする */
+function shows() {
+  const now = showNow();
+  const rows = S.shows.filter(canSee);
+  document.body.classList.toggle("in-show", !!now);
+  E.showOpen.hidden = !now;
+  E.showBlock.hidden = !!now || !!S.curating || (!rows.length && S.role !== "editor");
+  if (now) return paintShow(now);
+  E.showOpen.innerHTML = "";
+  E.showList.innerHTML = (S.showAll ? rows : rows.slice(0, SHOW_FEW)).map((x) => {
+    const works = showRows(x);
+    const cover = works.map(photo).filter(Boolean).slice(0, 4);
+    return `<button type="button" class="show-card" data-show="${attr(x.id)}">
+      <span class="show-cover" aria-hidden="true">${cover.map((src) => `<img src="${attr(src)}" alt="" loading="lazy" onerror="this.remove()">`).join("")}</span>
+      <span class="show-text">
+        <span class="show-name">${esc(txt(x, "name"))}${x.draft ? `<span class="badge badge-draft">${esc(tr("draft"))}</span>` : ""}</span>
+        <span class="show-meta">${esc([x.curator && tr("showBy", { name: x.curator }), tr("showSize", { count: works.length })].filter(Boolean).join("・"))}</span>
+      </span></button>`;
+  }).join("");
+  E.allShowsButton.hidden = rows.length <= SHOW_FEW;
+  E.allShowsButton.textContent = tr(S.showAll ? "fewerShows" : "allShows", { count: rows.length });
+}
+
+function paintShow(x) {
+  const button = (act, icon, label, kind = "ghost") => `<button type="button" class="button button-${kind}" data-show-act="${act}">
+      <i data-lucide="${icon}" aria-hidden="true"></i><span>${esc(tr(label))}</span></button>`;
+  E.showOpen.innerHTML = `
+    <button type="button" class="link-button show-back" data-show-act="leave">
+      <i data-lucide="arrow-left" aria-hidden="true"></i><span>${esc(tr("showBack"))}</span></button>
+    <p class="eyebrow">${esc(tr("shows"))}</p>
+    <h2 class="show-title" tabindex="-1">${esc(txt(x, "name"))}${x.draft ? `<span class="badge badge-draft">${esc(tr("draft"))}</span>` : ""}</h2>
+    ${x.curator ? `<p class="show-meta">${esc(tr("showBy", { name: x.curator }))}</p>` : ""}
+    ${txt(x, "about") ? `<p class="show-about">${esc(txt(x, "about"))}</p>` : ""}
+    <div class="row">
+      ${showRows(x).length ? button("first", "play", "showStart", "primary") : ""}
+      ${button("share", "share-2", "share")}
+      ${S.role === "editor" ? button("edit", "pencil", "editShow") : ""}
+    </div>`;
+}
+
+function openShow(id, focus = true) {
+  const x = S.shows.find((s) => s.id === id);
+  if (!x || !canSee(x)) return;
+  S.show = id;
+  S.fitKey = "";
+  setSelected("");
+  track("open_exhibition", { exhibition: id, exhibition_name: x.title });
+  render();
+  syncUrl();
+  if (!focus) return;
+  E.sidePanel.scrollTop = 0;
+  E.showOpen.querySelector(".show-title").focus({ preventScroll: true });
+  if (narrow()) E.showOpen.scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" });
+}
+
+function leaveShow() {
+  const id = S.show;
+  S.show = "";
+  S.fitKey = "";
+  setSelected("");
+  render();
+  syncUrl();
+  const card = E.showList.querySelector(`[data-show="${CSS.escape(id)}"]`);
+  (card || E.allShowsButton).focus();
+}
+
+function bindShows() {
+  E.showList.onclick = (ev) => {
+    const b = ev.target.closest("[data-show]");
+    if (b) openShow(b.dataset.show);
+  };
+  E.allShowsButton.onclick = () => { S.showAll = !S.showAll; shows(); };
+  E.showOpen.onclick = (ev) => {
+    const act = ev.target.closest("[data-show-act]")?.dataset.showAct;
+    if (act === "leave") leaveShow();
+    if (act === "first") selectSpot(showRows(showNow())[0].id, true);
+    if (act === "share") share("", S.show);
+    if (act === "edit") startShow(S.show);
+  };
+  E.newShowButton.onclick = () => startShow("");
+  E.closeShowButton.onclick = closeShowPanel;
+  E.showForm.onsubmit = saveShow;
+  E.showForm.oninput = () => { clearFormStatus(); keepShowDraft(); };
+  E.deleteShowButton.onclick = removeShow;
+  E.pickWorksButton.onclick = startPicking;
+  E.pickDoneButton.onclick = endPicking;
+  E.pickedList.onclick = pickedClick;
+}
+
+/* ---- 企画展をつくる ----
+   作品は、いつもの作品一覧から「加える」で選ぶ。検索や絞り込みがそのまま使える。
+   狭い画面では一覧がこの画面の下に隠れるので、選んでいる間は下の帯だけを残す。 */
+
+function startShow(id) {
+  if (S.role !== "editor") return;
+  if (document.body.classList.contains("editor-open")) closeEditor();
+  const x = S.shows.find((s) => s.id === id);
+  const kept = showDraft(x);
+  const from = kept || x || { draft: true }; /* 新しい企画展は、まず下書きから */
+  S.curating = { id: x?.id || "", works: (from.works || []).filter((w) => S.spots.some((p) => p.id === w)) };
+  S.show = "";
+  S.fitKey = "";
+  setSelected("");
+  E.showName.value = from.title || "";
+  E.showCurator.value = from.curator || "";
+  E.showStatement.value = from.statement || "";
+  E.showDraft.checked = !!from.draft;
+  E.deleteShowButton.hidden = !x;
+  clearFormStatus();
+  document.body.classList.add("curating");
+  render();
+  syncUrl();
+  if (kept) status(tr("draftRestored"));
+  E.showName.focus();
+}
+
+function closeShowPanel() {
+  S.curating = null;
+  setSelected("");
+  document.body.classList.remove("curating", "picking-works");
+  render();
+  syncUrl();
+  E.newShowButton.focus();
+}
+
+/* 書きかけを端末に残す。ほかの端末で直された企画展には、古い書きかけを戻さない */
+function keepShowDraft() {
+  if (!S.curating) return;
+  const { id, works } = S.curating;
+  const body = { ...showForm(), works };
+  const empty = !id && !works.length && !body.title && !body.curator && !body.statement;
+  store(SHOWDRAFT, empty ? "" : JSON.stringify({ ...body, id, at: S.shows.find((s) => s.id === id)?.updatedAt || "" }));
+}
+
+function showDraft(x) {
+  try {
+    const d = JSON.parse(store(SHOWDRAFT) || "null");
+    return d && d.id === (x?.id || "") && d.at === (x?.updatedAt || "") ? d : null;
+  } catch {
+    return null;
+  }
+}
+
+function showForm() {
+  return {
+    title: E.showName.value.trim(), curator: E.showCurator.value.trim(),
+    statement: E.showStatement.value.trim(), draft: E.showDraft.checked,
+  };
+}
+
+function pickButton(p) {
+  const n = S.curating.works.indexOf(p.id) + 1;
+  return `<div class="card-tools"><button type="button" class="button button-${n ? "primary" : "quiet"}" data-action="pick"
+    data-id="${attr(p.id)}" aria-pressed="${n > 0}"><i data-lucide="${n ? "check" : "plus"}" aria-hidden="true"></i>
+    <span>${esc(n ? tr("addedWork", { n }) : tr("addWork"))}</span></button></div>`;
+}
+
+function togglePick(id) {
+  const w = S.curating.works;
+  w.includes(id) ? w.splice(w.indexOf(id), 1) : w.push(id);
+  worksChanged();
+}
+
+/* つくっている間は、詳細の欄を開く代わりに絵だけを大きく見せる。一覧の見ていた場所を失わない */
+function previewWork(id) {
+  const p = S.spots.find((x) => x.id === id);
+  if (!p || !photo(p)) return;
+  setSelected(id);
+  openLightbox(photo(p), txt(p, "title"));
+}
+
+/* 選んだ作品か順番が変わった。一覧は作り直さず、ボタンの番号だけを書き換える */
+function worksChanged() {
+  keepShowDraft();
+  clearFormStatus();
+  renderPicked();
+  E.spotList.querySelectorAll('[data-action="pick"]').forEach((b) => {
+    b.parentElement.outerHTML = pickButton({ id: b.dataset.id });
+  });
+  markers();
+  icons();
+}
+
+function renderPicked() {
+  const rows = showRows(S.curating);
+  E.showPanelTitle.textContent = tr(S.curating.id ? "editShow" : "newShow");
+  E.showPicked.textContent = tr("showSize", { count: rows.length });
+  E.pickBarCount.textContent = tr("picked", { count: rows.length });
+  E.pickedList.innerHTML = rows.map((p, i) => {
+    const title = txt(p, "title");
+    const button = (act, icon, label, off) => `<button type="button" class="icon-button" data-picked="${act}" data-id="${attr(p.id)}"
+      aria-label="${attr(tr(label, { title }))}" ${off ? "disabled" : ""}><i data-lucide="${icon}" aria-hidden="true"></i></button>`;
+    return `<li class="picked">
+      <span class="order" aria-hidden="true">${i + 1}</span>
+      <span class="near-thumb">${photo(p) ? `<img src="${attr(photo(p))}" alt="" loading="lazy" onerror="this.remove()">` : ""}</span>
+      <span class="picked-name">${esc(title)}</span>
+      <span class="picked-tools">${button("up", "arrow-up", "moveUp", i === 0)}${
+        button("down", "arrow-down", "moveDown", i === rows.length - 1)}${button("off", "x", "removeWork")}</span>
+    </li>`;
+  }).join("") || `<li class="empty">${esc(tr("noWorksYet"))}</li>`;
+}
+
+function pickedClick(ev) {
+  const b = ev.target.closest("[data-picked]");
+  if (!b) return;
+  const { picked, id } = b.dataset;
+  const w = S.curating.works;
+  const at = w.indexOf(id);
+  w.splice(at, 1);
+  if (picked !== "off") w.splice(at + (picked === "up" ? -1 : 1), 0, id);
+  worksChanged();
+  /* 動かした作品のボタンにフォーカスを残し、続けて動かせるようにする */
+  const mine = [...E.pickedList.querySelectorAll(`[data-id="${CSS.escape(picked === "off" ? w[at] || w[at - 1] || "" : id)}"]`)];
+  (mine.find((n) => n.dataset.picked === picked && !n.disabled) || mine.find((n) => !n.disabled) || E.showName).focus();
+}
+
+function startPicking() {
+  document.body.classList.add("picking-works");
+  E.findBlock.scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" });
+  E.searchInput.focus({ preventScroll: true });
+}
+
+function endPicking() {
+  document.body.classList.remove("picking-works");
+  E.pickWorksButton.focus();
+}
+
+async function saveShow(ev) {
+  ev.preventDefault();
+  if (!ghReady()) return requestSync();
+  const { draft, ...body } = showForm();
+  const works = showRows(S.curating).map((p) => p.id);
+  if (!body.title || !works.length) return status(tr("showInvalid"));
+  const old = S.shows.find((s) => s.id === S.curating.id);
+  const now = new Date().toISOString();
+  const row = { id: old?.id || idNew("show"), ...body, works, ...(draft && { draft }), createdAt: old?.createdAt || now, updatedAt: now };
+  const done = await putShows(
+    (rows) => (rows.some((x) => x.id === row.id) ? rows.map((x) => (x.id === row.id ? row : x)) : [row, ...rows]),
+    old ? "Edit Noto map exhibition" : "Add Noto map exhibition",
+  );
+  if (!done) return;
+  openShow(row.id);
+  toast(tr(draft ? "showSaved" : "showPublished"));
+}
+
+async function removeShow() {
+  const x = S.shows.find((s) => s.id === S.curating?.id);
+  if (!x) return;
+  if (!ghReady()) return requestSync();
+  if (!window.confirm(tr("showDeleteConfirm", { title: txt(x, "name") }))) return;
+  if (await putShows((rows) => rows.filter((r) => r.id !== x.id), "Delete Noto map exhibition")) toast(tr("showDeleted"));
+}
+
+/* 最新の一覧を読み、1つの企画展だけを入れ替えて書く。
+   ほかの人が同じころに別の企画展を保存しても、互いに消し合わない。 */
+async function putShows(change, message) {
+  E.saveShowButton.disabled = E.deleteShowButton.disabled = true;
+  status(tr("saving"));
+  try {
+    await retryConflict(async () => {
+      const cur = await readRows(SHOWS);
+      const rows = change(cur?.rows || []);
+      await putGh(SHOWS, b64(`${JSON.stringify(rows, null, 2)}\n`), message, cur?.sha || null, true);
+      setShows(rows);
+    });
+    store(SHOWDRAFT, "");
+    closeShowPanel();
+    return true;
+  } catch (e) {
+    status(`${tr("syncFailed")} ${e.message || ""}`);
+    if (!ghReady()) reconnect(e);
+    return false;
+  } finally {
+    E.saveShowButton.disabled = E.deleteShowButton.disabled = false;
+  }
+}
+
+/* ==================== 14. 作品データの点検 ====================
+   座標・市区町村・説明文・番号の食い違いを探す。見つけたものを勝手には直さない。
+   直してよいと人が判断したものだけ、ボタンで直す。 */
+
+async function openCheck() {
+  E.checkList.innerHTML = "";
+  E.checkMissing.textContent = "";
+  E.checkSummary.textContent = tr("checkComparing");
+  openModal(E.checkModal, E.checkClose);
+  await loadAreas();
+  S.twins = [];
+  paintCheck(true);
+  S.twins = await findTwins(S.spots);
+  paintCheck();
+}
+
+/* 1点ずつ確かめる。問題がなければ null */
+function checkSpot(p) {
+  const text = [p.title?.ja, p.description?.ja, p.locationText].join("\n");
+  const near = areasNear(p.lat, p.lng)?.[0];
+  const name = (m) => m[S.lang] || m.ja;
+  if (near && near.km > COAST_KM) {
+    return { p, edit: true, say: tr("checkFar", { near: name(near.m), km: near.km.toFixed(1) }) };
+  }
+  if (near) {
+    const to = inferMunicipality(text, p.lat, p.lng);
+    const named = MUNICIPAL.filter((m) => [m.ja, m.en].some((n) => hasTerm(text.toLowerCase(), n.toLowerCase())));
+    if (named.length && !named.some((m) => m.ja === to.ja)) {
+      return { p, edit: true, say: tr("checkText", { named: named.map(name).join("・"), to: name(to) }) };
+    }
+    const from = [p.municipality?.ja, p.group].find((x) => x && x !== to.ja);
+    const known = [...MUNICIPAL, REGION].find((m) => m.ja === from);
+    if (known) return { p, to, say: tr("checkArea", { to: name(to), from: name(known) }) };
+    if (from) return { p, to, say: tr("checkGroup", { from }) };
+  }
+  if (!p.archive) return { p, edit: true, say: tr("checkNoNumber") };
+  return null;
+}
+
+function paintCheck(comparing = false) {
+  const found = [...S.spots].sort((a, b) => (b.archive || 0) - (a.archive || 0)).map(checkSpot).filter(Boolean);
+  const count = found.length + S.twins.length;
+  E.checkSummary.textContent = [
+    count || !comparing ? tr(count ? "checkFound" : "checkClear", { count }) : "", comparing ? tr("checkComparing") : "",
+  ].filter(Boolean).join(" ");
+  const button = (act, p, icon, label) => `<button type="button" class="button button-ghost" data-check="${act}" data-id="${attr(p.id)}">
+    <i data-lucide="${icon}" aria-hidden="true"></i><span>${esc(label)}</span></button>`;
+  const row = (p, say, buttons) => `<li class="check-item">
+    <span class="near-thumb">${photo(p) ? `<img src="${attr(photo(p))}" alt="" loading="lazy" onerror="this.remove()">` : ""}</span>
+    <span class="near-text"><span class="near-title">${p.archive ? `No.${p.archive} ` : ""}${esc(txt(p, "title"))}</span>
+    <span>${esc(say)}</span></span>
+    <span class="row">${buttons}</span></li>`;
+  E.checkList.innerHTML = [
+    ...found.map(({ p, say, to, edit }) => row(p, say, [
+      to ? button("fix", p, "check", tr("checkFix", { to: to[S.lang] || to.ja })) : "",
+      button("open", p, "map-pin", tr("checkOpen")),
+      edit ? button("edit", p, "pencil", tr("editShort")) : "",
+    ].join(""))),
+    ...S.twins.map((same) => row(same[0], tr("checkTwin", { count: same.length }),
+      same.map((p) => button("open", p, "map-pin", `${tr("checkOpen")}（${showDate(p.createdAt)}）`)).join(""))),
+  ].join("");
+  const gaps = missingNumbers();
+  E.checkMissing.textContent = gaps ? tr("checkMissing", { list: gaps }) : "";
+  icons();
+}
+
+/* 1 から最後の番号までで、作品のない番号。続いているところは「23〜29」とまとめる */
+function missingNumbers() {
+  const have = new Set(S.spots.map((p) => p.archive));
+  const last = Math.max(0, ...[...have].filter(Boolean));
+  const gaps = [];
+  for (let n = 1; n <= last; n++) {
+    if (have.has(n)) continue;
+    const run = gaps.at(-1);
+    if (run && run[1] === n - 1) run[1] = n;
+    else gaps.push([n, n]);
+  }
+  return gaps.map(([a, b]) => (a === b ? a : b === a + 1 ? `${a}, ${b}` : `${a}–${b}`)).join(", ");
+}
+
+/* 同じ番号の作品どうしで、同じ絵を2回載せていないかを見比べる。
+   1点を2人の作家の見かたで描いた組もあるので、番号が同じだけでは数えない。 */
+async function findTwins(rows) {
+  const byNo = new Map();
+  rows.filter((p) => p.archive && photo(p)).forEach((p) => byNo.set(p.archive, [...(byNo.get(p.archive) || []), p]));
+  const out = await Promise.all([...byNo.values()].filter((same) => same.length > 1).map(async (same) => {
+    const looks = await Promise.all(same.map((p) => tinyLook(photo(p)).catch(() => null)));
+    const twin = same.filter((p, i) => looks[i] && looks.some((b, j) => j !== i && b
+      && b.reduce((sum, v, k) => sum + Math.abs(v - looks[i][k]), 0) / b.length < 6));
+    return twin.length > 1 ? twin : null;
+  }));
+  return out.filter(Boolean);
+}
+
+/* 絵を 16×16 の濃淡にする。保存し直して画質が変わっていても、同じ絵なら近い値になる */
+async function tinyLook(src) {
+  const img = await loadImage(src);
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 16;
+  const g = canvas.getContext("2d", { willReadFrequently: true });
+  g.imageSmoothingQuality = "high";
+  g.drawImage(img, 0, 0, 16, 16);
+  const { data } = g.getImageData(0, 0, 16, 16);
+  return Array.from({ length: 256 }, (_, i) => data[i * 4] * 0.3 + data[i * 4 + 1] * 0.59 + data[i * 4 + 2] * 0.11);
+}
+
+function checkClick(ev) {
+  const b = ev.target.closest("[data-check]");
+  if (!b) return;
+  const { check, id } = b.dataset;
+  if (check === "fix") return fixPlace(id);
+  closeModal(E.checkModal);
+  check === "edit" ? editSpot(id) : selectSpot(id, true);
+}
+
+/* 分類だけを直す。作品を直したわけではないので、更新日は変えない */
+async function fixPlace(id) {
+  if (!ghReady()) { closeModal(E.checkModal); return requestSync(); }
+  const p = S.spots.find((x) => x.id === id);
+  const to = p && checkSpot(p)?.to;
+  if (!to) return;
+  const before = S.spots;
+  E.checkList.querySelectorAll("button").forEach((n) => { n.disabled = true; });
+  E.checkSummary.textContent = tr("saving");
+  let say;
+  try {
+    S.spots = S.spots.map((x) => (x === p ? { ...p, municipality: namesOf(to), group: to.ja } : x));
+    await syncGh("Correct Noto map municipality");
+    say = tr("checkFixed", { to: to[S.lang] || to.ja });
+  } catch (e) {
+    S.spots = before;
+    saveLocal();
+    say = `${tr("syncFailed")} ${e.message || ""}`;
+  }
+  render();
+  paintCheck();
+  E.checkSummary.textContent = `${say} ${E.checkSummary.textContent}`;
+  E.checkClose.focus();
 }

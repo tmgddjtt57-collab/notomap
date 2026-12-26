@@ -65,6 +65,7 @@ export class World {
       : [147, 146, 145].map((n, i) => spotOf(n, new Date(START - (i + 10) * DAY).toISOString()));
     const put = (file, body) => { fs.mkdirSync(path.dirname(path.join(seed, file)), { recursive: true }); fs.writeFileSync(path.join(seed, file), body); };
     put("app.js", fs.readFileSync(path.join(TOP, "app.js")));
+    put(app.AREAS, fs.readFileSync(path.join(TOP, app.AREAS)));
     put("data/spots.json", `${JSON.stringify(rows, null, 2)}\n`);
     put("feed.xml", "old");
     put("sitemap.xml", "old");

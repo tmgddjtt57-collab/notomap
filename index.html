@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>のとのおと美術館デジタルマップ</title>
-    <meta name="description" content="能登半島と氷見市の海、里山、集落、季節の色を写真と位置情報で記録するデジタル美術館の地図です。" />
+    <meta name="description" content="能登と氷見を歩き、出会った風景を、美術史のさまざまな視点から描き直しました。すべての作品には、その原風景が存在します。" />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#124a6b" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#0f1821" media="(prefers-color-scheme: dark)" />
@@ -15,12 +15,12 @@
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="のとのおと美術館デジタルマップ" />
     <meta property="og:title" content="のとのおと美術館デジタルマップ" />
-    <meta property="og:description" content="能登半島と氷見市の海、里山、集落、季節の色を写真と位置情報で記録するデジタル美術館の地図です。" />
+    <meta property="og:description" content="能登と氷見を歩き、出会った風景を、美術史のさまざまな視点から描き直しました。すべての作品には、その原風景が存在します。" />
     <meta property="og:url" content="https://tmgddjtt57-collab.github.io/notomap/" />
     <meta property="og:locale" content="ja_JP" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="のとのおと美術館デジタルマップ" />
-    <meta name="twitter:description" content="能登半島と氷見市の海、里山、集落、季節の色を写真と位置情報で記録するデジタル美術館の地図です。" />
+    <meta name="twitter:description" content="能登と氷見を歩き、出会った風景を、美術史のさまざまな視点から描き直しました。すべての作品には、その原風景が存在します。" />
 
     <script type="application/ld+json">
       {
@@ -28,7 +28,7 @@
         "@type": "Museum",
         "name": "のとのおと美術館デジタルマップ",
         "alternateName": "Noto no Oto Museum Digital Map",
-        "description": "能登半島と氷見市の海、里山、集落、季節の色を写真と位置情報で記録し、世界の来訪者に紹介する地図です。",
+        "description": "能登と氷見を歩き、出会った風景を、美術史のさまざまな視点から描き直しました。すべての作品には、その原風景が存在します。",
         "url": "https://tmgddjtt57-collab.github.io/notomap/",
         "inLanguage": ["ja", "en", "ko", "zh"],
         "areaServed": { "@type": "Place", "name": "能登半島・氷見市" }
@@ -57,7 +57,7 @@
     />
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
     <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
-    <link rel="stylesheet" href="styles.css?v=20261226a" />
+    <link rel="stylesheet" href="styles.css?v=20261226b" />
   </head>
 
   <body class="is-viewer">
@@ -83,14 +83,25 @@
         <aside class="side" id="sidePanel" aria-labelledby="sideTitle">
           <section class="intro">
             <p class="eyebrow" data-i18n="regionEyebrow">能登半島・氷見市</p>
-            <h2 id="sideTitle" data-i18n="regionTitle">能登・氷見の風景をめぐるデジタル美術館</h2>
+            <h2 id="sideTitle" data-i18n="regionTitle">ここに収蔵された風景には、すべて住所がある。</h2>
             <p class="intro-copy" data-i18n="regionCopy">
-              能登半島と氷見市の海、里山、集落、季節の色を写真と位置情報で記録し、世界の来訪者に紹介する地図です。
+              能登と氷見を歩き、出会った風景を、美術史のさまざまな視点から描き直しました。すべての作品には、その原風景が存在します。
             </p>
           </section>
 
-          <section class="block" aria-labelledby="findTitle">
-            <h2 class="block-title" id="findTitle" data-i18n="find">さがす</h2>
+          <section class="block" id="showBlock" aria-labelledby="showsTitle" hidden>
+            <h2 class="block-title" id="showsTitle" data-i18n="shows">企画展</h2>
+            <div class="show-list" id="showList"></div>
+            <button type="button" class="link-button" id="allShowsButton" hidden></button>
+            <button type="button" class="button button-ghost button-wide editor-only" id="newShowButton">
+              <i data-lucide="gallery-horizontal-end" aria-hidden="true"></i><span data-i18n="newShow">企画展をつくる</span>
+            </button>
+          </section>
+
+          <section class="show-open" id="showOpen" hidden></section>
+
+          <section class="block" id="findBlock" aria-labelledby="findTitle">
+            <h2 class="block-title" id="findTitle" data-i18n="find">作品を探す</h2>
 
             <div class="search-wrap">
               <i data-lucide="search" aria-hidden="true"></i>
@@ -103,7 +114,7 @@
             </div>
 
             <h3 class="sub-title" id="groupsTitle" data-i18n="groups">市区町村</h3>
-            <p class="hint" data-i18n="groupsHint">市区町村を選ぶと、地図と一覧が絞り込まれます。</p>
+            <p class="hint" data-i18n="groupsHint">市区町村を選ぶと、地図と作品一覧が絞り込まれます。</p>
             <div class="chips" id="groupList" role="group" aria-labelledby="groupsTitle"></div>
 
             <details class="tagbox" id="tagBox">
@@ -121,7 +132,7 @@
 
           <section class="block block-grow" aria-labelledby="spotsTitle">
             <div class="block-head">
-              <h2 class="block-title" id="spotsTitle" data-i18n="photos">写真</h2>
+              <h2 class="block-title" id="spotsTitle" data-i18n="photos">収蔵作品</h2>
               <span class="count" id="spotCount"></span>
             </div>
             <div class="list-tools">
@@ -129,7 +140,7 @@
               <span class="select-wrap">
                 <i data-lucide="arrow-down-wide-narrow" aria-hidden="true"></i>
                 <select id="sortSelect">
-                  <option value="new" data-i18n="sortNew">新しい順</option>
+                  <option value="new" data-i18n="sortNew">新着順</option>
                   <option value="old" data-i18n="sortOld">古い順</option>
                   <option value="archive" data-i18n="sortArchive">Archive番号順</option>
                   <option value="title" data-i18n="sortTitle">題名順</option>
@@ -137,10 +148,10 @@
               </span>
               <div class="segmented view-toggle" id="viewToggle" role="group" data-i18n-label="viewMode">
                 <button type="button" class="segment" data-view="list" aria-pressed="true">
-                  <i data-lucide="rows-3" aria-hidden="true"></i><span data-i18n="viewList">一覧</span>
+                  <i data-lucide="rows-3" aria-hidden="true"></i><span data-i18n="viewList">作品一覧</span>
                 </button>
                 <button type="button" class="segment" data-view="grid" aria-pressed="false">
-                  <i data-lucide="grid-2x2" aria-hidden="true"></i><span data-i18n="viewGrid">写真</span>
+                  <i data-lucide="grid-2x2" aria-hidden="true"></i><span data-i18n="viewGrid">ギャラリー</span>
                 </button>
               </div>
             </div>
@@ -163,7 +174,7 @@
           <div class="editor-head">
             <div>
               <p class="eyebrow" data-i18n="editorPanel">編集パネル</p>
-              <h2 id="editorTitle" data-i18n="formTitle">写真を地図に表示</h2>
+              <h2 id="editorTitle" data-i18n="formTitle">作品を地図に載せる</h2>
             </div>
             <button type="button" class="icon-button" id="closeEditorButton" data-i18n-label="close">
               <i data-lucide="x" aria-hidden="true"></i>
@@ -175,9 +186,9 @@
           <form id="spotForm" novalidate>
             <div class="form-body">
             <div class="block-inset">
-              <p class="field-label" data-i18n="uploadPhoto">写真</p>
+              <p class="field-label" data-i18n="uploadPhoto">作品の画像</p>
               <button type="button" class="button button-ghost button-wide" id="photoPicker">
-                <i data-lucide="image-plus" aria-hidden="true"></i><span data-i18n="choosePhoto">写真を選ぶ（複数可）</span>
+                <i data-lucide="image-plus" aria-hidden="true"></i><span data-i18n="choosePhoto">作品の画像を選ぶ（複数可）</span>
               </button>
               <input id="photoFile" type="file" accept="image/*,.heic,.heif" multiple class="visually-hidden" />
               <div id="currentPhotos" hidden></div>
@@ -228,6 +239,23 @@
               <input id="takenAt" type="date" />
             </label>
 
+            <details class="advanced single-only" id="worldFields">
+              <summary data-i18n="worldFields">原風景の写真・動画</summary>
+              <div class="advanced-body">
+                <p class="hint" data-i18n="sceneHint"></p>
+                <button type="button" class="button button-ghost button-wide" id="scenePicker">
+                  <i data-lucide="camera" aria-hidden="true"></i><span data-i18n="chooseScene">原風景の写真を選ぶ</span>
+                </button>
+                <input id="sceneFile" type="file" accept="image/*" multiple class="visually-hidden" tabindex="-1" aria-hidden="true" />
+                <ul class="scene-list" id="sceneList"></ul>
+                <p class="hint" data-i18n="sceneKeep"></p>
+                <label class="field">
+                  <span class="field-label" data-i18n="videoUrl">NOTO no Oto の動画（YouTube の URL）</span>
+                  <input id="videoUrl" type="text" inputmode="url" autocomplete="off" placeholder="https://youtu.be/..." />
+                </label>
+              </div>
+            </details>
+
             <label class="check single-only">
               <input id="draftToggle" type="checkbox" />
               <span data-i18n="isDraft">下書きにする（公開しない）</span>
@@ -238,7 +266,7 @@
               <div class="advanced-body">
                 <label class="field">
                   <span class="field-label" data-i18n="group">市区町村</span>
-                  <input id="spotGroup" type="text" data-i18n-placeholder="groupAuto" placeholder="自動で判定" />
+                  <select id="spotGroup"></select>
                 </label>
                 <div class="grid-2">
                   <label class="field">
@@ -255,6 +283,7 @@
 
             </div>
 
+            <p class="form-status" aria-hidden="true"></p>
             <div class="form-actions">
               <button type="button" class="button button-danger" id="deleteButton" hidden>
                 <i data-lucide="trash-2" aria-hidden="true"></i><span data-i18n="delete">削除</span>
@@ -268,7 +297,70 @@
             </div>
           </form>
         </aside>
+
+        <aside class="editor editor-only" id="showPanel" aria-labelledby="showPanelTitle">
+          <div class="editor-head">
+            <div>
+              <p class="eyebrow" data-i18n="shows">企画展</p>
+              <h2 id="showPanelTitle" data-i18n="newShow">企画展をつくる</h2>
+            </div>
+            <button type="button" class="icon-button" id="closeShowButton" data-i18n-label="close">
+              <i data-lucide="x" aria-hidden="true"></i>
+            </button>
+          </div>
+
+          <form id="showForm" novalidate>
+            <div class="form-body">
+              <label class="field">
+                <span class="field-label" data-i18n="showName">展覧会名</span>
+                <input id="showName" type="text" maxlength="100" autocomplete="off" aria-describedby="showNameHint" />
+              </label>
+              <p class="hint" id="showNameHint" data-i18n="showNameHint"></p>
+              <label class="field">
+                <span class="field-label" data-i18n="curator">企画した人</span>
+                <input id="showCurator" type="text" maxlength="60" autocomplete="off" aria-describedby="showCuratorHint" />
+              </label>
+              <p class="hint" id="showCuratorHint" data-i18n="curatorHint"></p>
+              <label class="field">
+                <span class="field-label" data-i18n="statement">企画趣旨</span>
+                <textarea id="showStatement" rows="5" maxlength="1200" data-i18n-placeholder="statementHint"></textarea>
+              </label>
+
+              <div class="block-inset">
+                <div class="block-head">
+                  <h3 class="field-label" data-i18n="showWorks">出品作品</h3>
+                  <span class="count" id="showPicked"></span>
+                </div>
+                <p class="hint" data-i18n="pickHint"></p>
+                <button type="button" class="button button-ghost button-wide narrow-only" id="pickWorksButton">
+                  <i data-lucide="list-plus" aria-hidden="true"></i><span data-i18n="pickWorks">作品を選ぶ</span>
+                </button>
+                <ol class="picked-list" id="pickedList"></ol>
+              </div>
+
+              <label class="check">
+                <input id="showDraft" type="checkbox" />
+                <span data-i18n="isDraft">下書きにする（公開しない）</span>
+              </label>
+            </div>
+
+            <p class="form-status" aria-hidden="true"></p>
+            <div class="form-actions">
+              <button type="button" class="button button-danger" id="deleteShowButton" hidden>
+                <i data-lucide="trash-2" aria-hidden="true"></i><span data-i18n="delete">削除</span>
+              </button>
+              <button type="submit" class="button button-primary" id="saveShowButton">
+                <i data-lucide="check" aria-hidden="true"></i><span data-i18n="saveShow">企画展を保存</span>
+              </button>
+            </div>
+          </form>
+        </aside>
       </main>
+    </div>
+
+    <div class="pick-bar editor-only" id="pickBar">
+      <span id="pickBarCount" role="status"></span>
+      <button type="button" class="button button-primary" id="pickDoneButton" data-i18n="pickDone">選び終わる</button>
     </div>
 
     <div class="modal modal-drawer" id="menuDrawer" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="menuTitle">
@@ -284,7 +376,7 @@
         </div>
 
         <div class="drawer-body">
-          <a class="drawer-link museum-link" href="https://notonooto-qr.vercel.app/go/sns"
+          <a class="drawer-link museum-link" id="museumLink" href="https://notonooto-qr.vercel.app/go/sns"
             target="_blank" rel="noopener noreferrer" data-i18n-label="museumAria">
             <i data-lucide="landmark" aria-hidden="true"></i>
             <span data-i18n="museum">のとのおと美術館</span>
@@ -382,6 +474,9 @@
               <button type="button" class="button button-ghost" id="githubSyncButton">
                 <i data-lucide="cloud-upload" aria-hidden="true"></i><span data-i18n="syncButton">GitHub に接続</span>
               </button>
+              <button type="button" class="button button-ghost" id="checkButton">
+                <i data-lucide="list-checks" aria-hidden="true"></i><span data-i18n="check">作品データの点検</span>
+              </button>
               <button type="button" class="button button-ghost" id="bulkButton">
                 <i data-lucide="replace" aria-hidden="true"></i><span data-i18n="bulk">市区町村を一括で変える</span>
               </button>
@@ -469,6 +564,21 @@
       </form>
     </div>
 
+    <div class="modal" id="checkModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="checkTitle">
+      <div class="modal-card modal-card-wide">
+        <div class="block-head">
+          <h2 id="checkTitle" data-i18n="check">作品データの点検</h2>
+          <button type="button" class="icon-button" id="checkClose" data-i18n-label="close">
+            <i data-lucide="x" aria-hidden="true"></i>
+          </button>
+        </div>
+        <p id="checkSummary" role="status"></p>
+        <ul class="check-list" id="checkList"></ul>
+        <p class="hint" id="checkMissing"></p>
+        <p class="hint" data-i18n="checkSource"></p>
+      </div>
+    </div>
+
     <p class="toast" id="toast" role="status" aria-live="polite">
       <i data-lucide="circle-check" aria-hidden="true"></i><span id="toastText"></span>
       <button type="button" class="toast-undo" id="undoButton" hidden data-i18n="undo">元に戻す</button>
@@ -481,6 +591,10 @@
       <figure class="lightbox-frame">
         <img id="lightboxImage" alt="" />
         <figcaption id="lightboxCaption"></figcaption>
+        <button type="button" class="button button-primary lightbox-swap" id="lightboxSwap" hidden>
+          <i data-lucide="arrow-left-right" aria-hidden="true"></i><span id="lightboxSwapText"></span>
+        </button>
+        <button type="button" class="button button-primary lightbox-swap" id="lightboxPick" hidden></button>
         <nav class="lightbox-nav" aria-label="作品の送り">
           <button type="button" class="button button-ghost" id="lightboxPrev" data-i18n-label="prevWork">
             <i data-lucide="chevron-left" aria-hidden="true"></i><span data-i18n="prevWork">前の作品</span>
@@ -496,7 +610,7 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
     <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" defer></script>
     <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
-    <script src="app.js?v=20261226a" defer></script>
+    <script src="app.js?v=20261226b" defer></script>
     <script>
       /* 現地は電波が不安定なので、一度見た地図と写真は圏外でも開けるようにする */
       if ("serviceWorker" in navigator) {
