@@ -8,7 +8,7 @@ import vm from "node:vm";
 const WANTED = [
   "REPO", "BRANCH", "DATA", "AREAS", "MEDIA", "MAX_SIDE", "JPEG_Q",
   "DMS_RE", "coords", "normalizeCoordText", "inferMunicipality", "useAreas",
-  "titleObj", "bodyObj", "feedFiles", "slug",
+  "titleObj", "bodyObj", "feedFiles", "slug", "parsePaste",
 ];
 
 export function loadApp(file) {

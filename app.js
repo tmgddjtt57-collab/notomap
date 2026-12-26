@@ -1016,6 +1016,7 @@ const S = {
   sort: "new",
   view: "list",
   selected: "",      /* 地図と一覧で選択中の投稿 */
+  fromList: false,   /* 詳細を一覧から開いたか。閉じたときの戻り先 */
   editingId: "",     /* フォームで修正中の投稿。selected とは別に持つ */
   role: "viewer",
   markers: new Map(),
@@ -1572,7 +1573,7 @@ function listClick(ev) {
     return E.spotList.querySelector(`[data-action="pick"][data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
   }
   if (act.dataset.action === "edit") return editSpot(id);
-  if (act.dataset.action === "select") return selectSpot(id, true);
+  if (act.dataset.action === "select") { S.fromList = true; return selectSpot(id, true); }
 }
 
 function selectSpot(id, focusDetail) {
@@ -1596,14 +1597,30 @@ function selectSpot(id, focusDetail) {
   renderDetail();
   if (p) goTo(p);
   if (fresh) E.detailPanel.scrollTop = 0;
-  /* 縦積みの画面では詳細が地図の下に出るので、見える位置まで送る。
-     「次の作品」を押したときは、下まで読んだ位置から新しい作品の頭に戻す */
-  if (narrow()) {
-    const above = E.detailPanel.getBoundingClientRect().top < 0;
-    E.detailPanel.scrollIntoView({ block: above ? "start" : "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
-  }
-  if (focusDetail) E.detailPanel.querySelector(".detail-close")?.focus();
+  /* 縦積みの画面では詳細が地図の下に出るので、その頭が見える位置まで送る */
+  if (narrow()) showAt(E.detailPanel, "start");
+  if (focusDetail) E.detailPanel.querySelector(".detail-close")?.focus({ preventScroll: narrow() });
   syncUrl();
+}
+
+/* 近ければ滑らかに送り、遠ければすぐに移る。長い一覧を流して見せない */
+function showAt(el, block) {
+  const far = Math.abs(el.getBoundingClientRect().top) > window.innerHeight * 1.5;
+  el.scrollIntoView({ block, behavior: far || reducedMotion() ? "auto" : "smooth" });
+}
+
+/* 閉じたら、開く前にいた場所へ戻す。一覧から開いたなら一覧のその作品、そうでなければ地図 */
+function closeDetail() {
+  const id = S.selected;
+  setSelected("");
+  list();
+  renderDetail();
+  icons();
+  syncUrl();
+  const card = S.fromList && E.spotList.querySelector(`[data-action="select"][data-id="${CSS.escape(id)}"]`);
+  const back = card || S.markers.get(id)?.getElement();
+  if (narrow()) showAt(card || $("map"), "center");
+  back?.focus({ preventScroll: narrow() });
 }
 
 /* 作品の場所を地図の真ん中に出す。詳細の欄が開いて地図が狭くなったあとに呼ぶ */
@@ -1611,13 +1628,18 @@ function goTo(p) {
   if (!S.map || !valid(p.lat, p.lng)) return;
   S.map.invalidateSize({ animate: false });
   const zoom = Math.max(S.map.getZoom(), 13);
-  if (!showNow() || reducedMotion()) return S.map.setView([p.lat, p.lng], zoom, { animate: !reducedMotion() });
+  /* 中くらいの幅では、詳細の欄が地図の右側に重なる。隠れていない側の真ん中に出す */
+  const map = $("map").getBoundingClientRect();
+  const over = E.detailPanel.getBoundingClientRect();
+  const covered = over.width && over.top < map.bottom ? Math.max(0, map.right - over.left) : 0;
+  const at = S.map.unproject(S.map.project([p.lat, p.lng], zoom).add([covered / 2, 0]), zoom);
+  if (!showNow() || reducedMotion()) return S.map.setView(at, zoom, { animate: !reducedMotion() });
   /* 企画展では、前の作品から次の作品まで、地図の上を移動して見せる。
      その間は道筋の線が太く引き伸ばされるので、着くまで隠しておく */
   document.body.classList.add("flying");
   clearTimeout(goTo.timer);
   goTo.timer = setTimeout(() => document.body.classList.remove("flying"), 1400);
-  S.map.flyTo([p.lat, p.lng], zoom, { duration: 1.4 });
+  S.map.flyTo(at, zoom, { duration: 1.4 });
 }
 
 /* 選んだ作品を替える。どの作品も、まず作品そのものから見せる */
@@ -1836,7 +1858,7 @@ function locate(scroll = true) {
   const p = S.spots.find((x) => x.id === S.selected);
   if (!p || !S.map || !valid(p.lat, p.lng)) return;
   S.map.setView([p.lat, p.lng], 16, { animate: !reducedMotion() });
-  if (scroll && narrow()) $("map").scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" });
+  if (scroll && narrow()) showAt($("map"), "center");
 }
 
 /* 撮影したときの向き（写真に記録された方位）を、8方位の言葉にする */
@@ -1883,7 +1905,7 @@ function detailClick(ev) {
   const act = ev.target.closest("[data-action]");
   if (!act) return;
   const a = act.dataset.action;
-  if (a === "close") { setSelected(""); list(); renderDetail(); icons(); syncUrl(); return; }
+  if (a === "close") return closeDetail();
   if (a === "world") return openWorld(act.dataset.world);
   if (a === "time") {
     S.scene = Number(act.dataset.index);
@@ -1969,8 +1991,8 @@ function markers() {
       photoSrc: photo(p),
       spotId: p.id,
     });
-    mk.on("click", () => selectSpot(p.id, false));
-    mk.on("keypress", () => selectSpot(p.id, true));
+    mk.on("click", () => { S.fromList = false; selectSpot(p.id, false); });
+    mk.on("keypress", () => { S.fromList = false; selectSpot(p.id, true); });
     (order ? S.trail : S.layer).addLayer(mk);
     S.markers.set(p.id, mk);
   });
@@ -2073,7 +2095,7 @@ function startPick() {
   document.body.classList.add("picking");
   E.pickOnMapButton.setAttribute("aria-pressed", "true");
   /* 狭い画面では、地図を押すまで編集パネルをたたむ（地図がパネルの下に隠れて押せないため） */
-  if (narrow()) $("map").scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" });
+  if (narrow()) showAt($("map"), "center");
   status(tr("pickOnMapActive"));
 }
 
@@ -3943,7 +3965,7 @@ function openShow(id, focus = true) {
   if (!focus) return;
   E.sidePanel.scrollTop = 0;
   E.showOpen.querySelector(".show-title").focus({ preventScroll: true });
-  if (narrow()) E.showOpen.scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" });
+  if (narrow()) showAt(E.showOpen, "start");
 }
 
 function leaveShow() {
@@ -3966,7 +3988,7 @@ function bindShows() {
   E.showOpen.onclick = (ev) => {
     const act = ev.target.closest("[data-show-act]")?.dataset.showAct;
     if (act === "leave") leaveShow();
-    if (act === "first") selectSpot(showRows(showNow())[0].id, true);
+    if (act === "first") { S.fromList = true; selectSpot(showRows(showNow())[0].id, true); }
     if (act === "share") share("", S.show);
     if (act === "edit") startShow(S.show);
   };
@@ -4109,7 +4131,7 @@ function pickedClick(ev) {
 
 function startPicking() {
   document.body.classList.add("picking-works");
-  E.findBlock.scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" });
+  showAt(E.findBlock, "start");
   E.searchInput.focus({ preventScroll: true });
 }
 
