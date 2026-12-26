@@ -1,0 +1,75 @@
+# Instagram と Slack の作品を、地図に自動で載せる。
+# 設定のしかたは automation/README.md にある。鍵を登録するまでは何もしない。
+
+name: 作品の自動取り込み
+
+on:
+  schedule:
+    # 30分ごと。毎時0分と30分は混み合って飛ばされやすいので、ずらしている。
+    - cron: "13,43 * * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 何をしますか
+        type: choice
+        default: 確認だけ（地図は変わりません）
+        options:
+          - 確認だけ（地図は変わりません）
+          - 取り込みを始める・今すぐ取り込む
+          - 過去の抜けもまとめて取り込む
+
+permissions:
+  contents: write # 作品と写真を保存する
+  pages: write # サイトの作り直しを頼む
+
+concurrency:
+  group: auto-import
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      INSTAGRAM_TOKEN: ${{ secrets.INSTAGRAM_TOKEN }}
+      SLACK_TOKEN: ${{ secrets.SLACK_TOKEN }}
+    steps:
+      - name: 地図のデータを取り出す
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          # 写真は1枚ずつ足すだけなので、これまでの写真は取り出さない
+          sparse-checkout: |
+            automation
+            data
+
+      - name: 動かしてよいか確かめる
+        id: gate
+        run: |
+          if [ -z "$INSTAGRAM_TOKEN$SLACK_TOKEN" ]; then
+            echo "接続の鍵がまだ登録されていません。automation/README.md の手順で登録してください。" | tee -a "$GITHUB_STEP_SUMMARY"
+          elif [ "$GITHUB_EVENT_NAME" = "schedule" ] && [ ! -f data/auto-import.json ]; then
+            echo "まだ「取り込みを始める」が実行されていないので、何もしません。" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Node.js を用意する
+        if: steps.gate.outputs.go == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: automation/package-lock.json
+
+      - name: 写真を変換する道具を入れる
+        if: steps.gate.outputs.go == 'true'
+        working-directory: automation
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: 取り込む
+        if: steps.gate.outputs.go == 'true'
+        env:
+          MODE: ${{ inputs.mode }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node automation/run.mjs

@@ -1,0 +1,13 @@
+{
+  "name": "notomap-automation",
+  "private": true,
+  "type": "module",
+  "description": "Instagram と Slack の作品を、のとのおと美術館デジタルマップへ取り込む",
+  "engines": { "node": ">=20.9" },
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "sharp": "0.35.6"
+  }
+}
