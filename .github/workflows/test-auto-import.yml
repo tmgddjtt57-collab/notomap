@@ -1,0 +1,39 @@
+# 自動取り込みの試験。取り込みは app.js の関数を借りているので、地図の側を直したときにも動かす。
+
+name: 自動取り込みの試験
+
+on:
+  push:
+    paths:
+      - automation/**
+      - app.js
+      - .github/workflows/*auto-import.yml
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: automation
+    steps:
+      # 本番（auto-import.yml）と同じ取り出し方をする
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            automation
+            data
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: automation/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm test
+      - name: 鍵がなくても「確認だけ」が動く
+        env:
+          MODE: 確認だけ
+        run: node run.mjs

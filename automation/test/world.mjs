@@ -85,6 +85,7 @@ export class World {
     w.said = [];
     w.fail = {};
     w.renewals = 0;
+    w.scopes = "channels:history,channels:read,groups:history,groups:read,files:read,reactions:read,reactions:write,chat:write";
     w.now = START;
     w.server = http.createServer((req, res) => w.serve(req, res).catch((e) => { res.statusCode = 500; res.end(String(e)); }));
     await new Promise((ok) => w.server.listen(0, "127.0.0.1", ok));
@@ -180,7 +181,7 @@ export class World {
     const chunks = [];
     for await (const c of req) chunks.push(c);
     const body = Object.fromEntries(new URLSearchParams(Buffer.concat(chunks).toString()));
-    const json = (v, status = 200) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(v)); };
+    const json = (v, status = 200, more = {}) => { res.writeHead(status, { "content-type": "application/json", ...more }); res.end(JSON.stringify(v)); };
     const file = this.files.get(url.pathname);
     this.calls.push(url.pathname);
 
@@ -214,10 +215,10 @@ export class World {
       if (this.fail.slack) return json({}, 503);
       if (req.headers.authorization !== "Bearer xoxb-first") return json({ ok: false, error: "invalid_auth" });
       if (url.pathname.startsWith("/slack/files/")) {
-        if (this.fail.files) { res.writeHead(200, { "content-type": "text/html; charset=utf-8" }); return res.end("<html>sign in</html>"); }
+        if (this.locked?.has(url.pathname.split("/")[3])) { res.writeHead(200, { "content-type": "text/html; charset=utf-8" }); return res.end("<html>sign in</html>"); }
         return file ? (res.writeHead(200, { "content-type": file[0] }), res.end(file[1])) : json({}, 404);
       }
-      return json(this.slackCall(url.pathname.slice(7), body));
+      return json(this.slackCall(url.pathname.slice(7), body), 200, { "x-oauth-scopes": this.scopes });
     }
     return json({}, 404);
   }

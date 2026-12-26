@@ -9,8 +9,10 @@ const WHO = "Slack";
 const BESIDE = 10 * 60; /* 本文と写真が別々に届いたとき、ひと組とみなす間隔（秒） */
 const SYSTEM = /^(channel_|group_|bot_add|bot_remove|pinned_item|unpinned_item|reminder_add|tombstone)/;
 
+const SCOPES = ["channels:history", "channels:read", "groups:history", "groups:read", "files:read", "reactions:write", "chat:write"];
+
 const FIX = {
-  missing_scope: "Slack アプリの権限が足りません。設定手順のマニフェストで作り直してください。",
+  missing_scope: "Slack アプリの権限が足りません。手引き（automation/README.md）の設定で作り直してください。",
   not_in_channel: "Slack のチャンネルに取り込み係が招待されていません。",
 };
 const DEAD = /^(invalid_auth|not_authed|account_inactive|token_revoked|token_expired|missing_scope|no_permission|org_login_required|ekm_access_denied|not_allowed_token_type)$/;
@@ -29,6 +31,7 @@ export class Slack {
       body: new URLSearchParams(params),
     });
     const json = parseJson(WHO, res);
+    this.scopes = res.headers.get("x-oauth-scopes") || "";
     if (json.ok) return json;
     if (DEAD.test(json.error)) {
       throw new ConnectionError(FIX[json.error] || `Slack の鍵が使えません（${json.error}）。GitHub の SLACK_TOKEN を入れ替えてください。`);
@@ -49,6 +52,10 @@ export class Slack {
 
   async connect() {
     this.me = (await this.call("auth.test")).user_id;
+    /* 権限が足りなくても、写真は「開けない」としか返ってこない。ここで先に確かめる */
+    const granted = this.scopes.split(/[\s,]+/);
+    const missing = this.scopes ? SCOPES.filter((s) => !granted.includes(s)) : [];
+    if (missing.length) throw new ConnectionError(`${FIX.missing_scope}（足りない権限: ${missing.join("、")}）`);
     this.channels = (await this.all("users.conversations", { types: "public_channel,private_channel", exclude_archived: "true" }, "channels")).map((c) => c.id);
   }
 
@@ -102,9 +109,8 @@ export class Slack {
     const ours = (protocol === "https:" && /(^|\.)slack\.com$/.test(hostname)) || origin === new URL(API).origin;
     if (!ours) throw new Error("Slack の外にある写真は読み取れません");
     const res = await request(WHO, url, { headers: { Authorization: `Bearer ${this.token}` } });
-    /* 権限が足りないと、写真の代わりにログイン画面（HTML）が返ってくる */
-    if (res.type.startsWith("text/html")) throw new ConnectionError("Slack の写真を読む権限（files:read）がありません。設定手順のマニフェストで作り直してください。");
-    if (res.status !== 200) throw new Error(`Slack の写真を取り出せませんでした（${res.status}）`);
+    /* 見せてもらえない写真では、代わりにログイン画面（HTML）が返ってくる */
+    if (res.status !== 200 || res.type.startsWith("text/html")) throw new Error(`Slack の写真を開けませんでした（${res.status}）`);
     return res.body;
   }
 

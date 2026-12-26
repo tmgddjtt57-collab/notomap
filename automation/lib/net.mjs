@@ -16,7 +16,7 @@ export async function request(who, url, init = {}) {
       res = await fetch(url, { ...init, signal: AbortSignal.timeout(60000) });
       const body = Buffer.from(await res.arrayBuffer());
       if (res.status !== 429 && res.status < 500) {
-        return { status: res.status, type: res.headers.get("content-type") || "", body };
+        return { status: res.status, type: res.headers.get("content-type") || "", headers: res.headers, body };
       }
     } catch (e) {
       if (tries >= TRIES) throw new Error(`${who} につながりません（${e.cause?.code || e.name}）`);

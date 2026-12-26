@@ -99,14 +99,27 @@ test("片方の鍵だけでも動く", async () => {
   assert.equal(w.find(149).length, 1);
 });
 
-test("写真を読む権限がなければ、確認で分かる", async () => {
+test("Slack の設定の間違いは、確認で分かる", async () => {
   await w.slack(caption(148), await picture(148));
-  w.fail.files = true;
-  const r = await w.run("確認だけ");
-  assert.equal(r.code, 1);
-  assert.match(r.out, /files:read/);
   w.noChannel = true;
   assert.match((await w.run("確認だけ")).out, /招待されていません/);
+  w.scopes = "channels:history,channels:read,groups:history,groups:read,reactions:write,chat:write";
+  const r = await w.run("確認だけ");
+  assert.equal(r.code, 1);
+  assert.match(r.out, /足りない権限: files:read/);
+});
+
+test("Slack に開けない写真があっても、ほかの作品は載る", async () => {
+  const photo = await picture(148, 900, 1600);
+  const locked = await w.slack(caption(149), await picture(149));
+  w.locked = new Set([locked.files[0].id]);
+  await w.slack(caption(148), photo);
+  await w.instagram("9148", caption(148), photo);
+  await w.instagram("9149", caption(149), await picture(149));
+  const r = await w.run();
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /No\.148 .*写真: Slack の原寸/);
+  assert.match(r.out, /No\.149 .*写真: Instagram/);
 });
 
 test("編集画面からの保存と重なっても、両方残る", async () => {
