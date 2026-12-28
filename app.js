@@ -1396,6 +1396,8 @@ function i18n() {
   document.documentElement.lang = S.lang;
   document.title = tr("siteTitle");
   document.querySelectorAll("[data-i18n]").forEach((n) => (n.textContent = tr(n.dataset.i18n)));
+  /* 幅が足りない端末では「デジタルマップ」の前で折り返す。「美術館」の途中では切らない */
+  document.querySelector(".brand-title").innerHTML = esc(tr("siteTitle")).replace(/デジタルマップ|数字地图/, "<wbr>$&");
   document.querySelectorAll("[data-i18n-placeholder]").forEach((n) =>
     n.setAttribute("placeholder", tr(n.dataset.i18nPlaceholder)));
   document.querySelectorAll("[data-i18n-label]").forEach((n) =>

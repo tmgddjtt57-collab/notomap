@@ -529,7 +529,7 @@ body.detail-open .workspace { grid-template-columns: minmax(280px, 330px) minmax
 .intro { display: grid; gap: 7px; }
 .intro h2 { font-size: 1.08rem; }
 /* 「風景に／は、」のように言葉の途中で折り返さない。読点で折り返し、入りきらないときだけ途中で切る */
-.intro h2, .show-title, .show-name { word-break: keep-all; overflow-wrap: anywhere; }
+.brand-title, .intro h2, .show-title, .show-name { word-break: keep-all; overflow-wrap: anywhere; }
 .intro-copy { margin: 0; color: var(--ink-2); font-size: 0.88rem; }
 
 .block { display: grid; gap: 10px; align-content: start; }
@@ -1306,6 +1306,7 @@ body.modal-open { overflow: hidden; }
   display: none;
   align-items: center;
   gap: 9px;
+  width: max-content; /* left: 50% のままだと、画面の半分の幅で折り返してしまう */
   max-width: min(92vw, 34rem);
   margin: 0;
   padding: 13px 18px;
@@ -1482,6 +1483,7 @@ body.is-viewer .editor-only { display: none !important; }
 @media (max-width: 400px) {
   .topbar .eyebrow { display: none; }
   .list-tools { flex-direction: column; align-items: stretch; }
+  .list-tools .select-wrap { flex: none; } /* 縦並びでは、横幅のつもりの 10rem が高さになる */
   .detail-meta > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .detail-actions .button { flex: 1 1 100%; }
   .grid-2 { grid-template-columns: 1fr; }
