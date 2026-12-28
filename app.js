@@ -1728,7 +1728,7 @@ function renderDetail() {
         <i data-lucide="x" aria-hidden="true"></i>
       </button>
     </div>
-    <h2 class="detail-title">${p.draft ? `<span class="badge badge-draft">${esc(tr("draft"))}</span>` : ""}${esc(title)}</h2>
+    <h2 class="detail-title">${esc(title)}${p.draft ? `<span class="badge badge-draft">${esc(tr("draft"))}</span>` : ""}</h2>
     <p class="detail-place"><i data-lucide="map-pin" aria-hidden="true"></i>${esc(txt(p, "municipality"))}</p>
     ${worldTabs(p)}
     <div class="stage">${stage(p)}</div>
