@@ -113,7 +113,7 @@ const I = {
     importButton: "JSON を読み込む",
     regionEyebrow: "能登半島・氷見市",
     regionTitle: "ここに収蔵された風景には、すべて住所がある。",
-    regionCopy: "能登と氷見を歩き、出会った風景を、美術史のさまざまな視点から描き直しました。すべての作品には、その原風景が存在します。",
+    regionCopy: "能登と氷見を歩き、出会った風景を、AIを使って美術史のさまざまな視点から描き直しました。すべての作品には、その原風景が存在します。",
     groups: "市区町村",
     groupsHint: "市区町村を選ぶと、地図と作品一覧が絞り込まれます。",
     all: "すべて",
@@ -340,7 +340,7 @@ const I = {
     importButton: "Import JSON",
     regionEyebrow: "Noto Peninsula and Himi City",
     regionTitle: "Every landscape in this collection has an address.",
-    regionCopy: "We walked through Noto and Himi and repainted the landscapes we met through the many eyes of art history. Behind every work, its original scene exists.",
+    regionCopy: "We walked through Noto and Himi and used AI to repaint the landscapes we met through the many eyes of art history. Behind every work, its original scene exists.",
     groups: "Municipality",
     groupsHint: "Choose a municipality to filter the map and the works.",
     all: "All",
@@ -567,7 +567,7 @@ const I = {
     importButton: "JSON 가져오기",
     regionEyebrow: "노토반도・히미시",
     regionTitle: "이곳에 소장된 풍경에는 모두 주소가 있다.",
-    regionCopy: "노토와 히미를 걸으며 만난 풍경을 미술사의 여러 시선으로 다시 그렸습니다. 모든 작품에는 그 원풍경이 존재합니다.",
+    regionCopy: "노토와 히미를 걸으며 만난 풍경을 AI를 활용해 미술사의 여러 시선으로 다시 그렸습니다. 모든 작품에는 그 원풍경이 존재합니다.",
     groups: "시정촌",
     groupsHint: "시정촌을 선택하면 지도와 작품 목록이 좁혀집니다.",
     all: "전체",
@@ -794,7 +794,7 @@ const I = {
     importButton: "导入 JSON",
     regionEyebrow: "能登半岛・冰见市",
     regionTitle: "这里收藏的每一处风景，都有地址。",
-    regionCopy: "我们走过能登与冰见，以美术史的种种视角，重新描绘了途中相遇的风景。每一件作品，都有它真实存在的原风景。",
+    regionCopy: "我们走过能登与冰见，借助 AI，以美术史的种种视角重新描绘了途中相遇的风景。每一件作品，都有它真实存在的原风景。",
     groups: "市区町村",
     groupsHint: "选择市区町村后，地图和作品列表会随之筛选。",
     all: "全部",
@@ -3099,7 +3099,7 @@ ${live.map((p) => `  <url><loc>${esc2(`${site}?id=${p.id}`)}</loc><lastmod>${whe
 <rss version="2.0"><channel>
     <title>のとのおと美術館デジタルマップ</title>
     <link>${esc2(site)}</link>
-    <description>能登と氷見で出会った風景を、美術史のさまざまな視点から描き直すデジタル美術館</description>
+    <description>能登と氷見で出会った風景を、AIを使って美術史のさまざまな視点から描き直すデジタル美術館</description>
     <language>ja</language>
     <lastBuildDate>${new Date().toUTCString()}</lastBuildDate>
 ${items}

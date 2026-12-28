@@ -1,6 +1,6 @@
 # のとのおと美術館デジタルマップ
 
-能登と氷見で出会った風景を、美術史のさまざまな視点から描き直した作品の地図です。
+能登と氷見で出会った風景を、AIを使って美術史のさまざまな視点から描き直した作品の地図です。
 https://tmgddjtt57-collab.github.io/notomap/
 
 - [作品の自動取り込みの手引き](automation/README.md)（Instagram と Slack）
