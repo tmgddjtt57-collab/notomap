@@ -1113,9 +1113,10 @@ function applyUrlSelection() {
     S.pendingShow = "";
   }
   if (!S.pendingId) return;
-  const p = S.spots.find((x) => x.id === S.pendingId);
+  const p = S.spots.find((x) => x.id === S.pendingId && isShown(x));
   S.pendingId = "";
   if (p) selectSpot(p.id, false);
+  else syncUrl();
 }
 
 function syncUrl() {
@@ -1438,7 +1439,7 @@ function tagFilters() {
     box.querySelector("summary span.tag-sum").textContent = `${label}（${entries.length}）`;
   };
 
-  const base = S.spots.filter((p) => S.role === "editor" || !p.draft);
+  const base = S.spots.filter(isShown);
   const topics = new Map();
   const artists = new Map();
   base.forEach((p) => {
@@ -1459,15 +1460,22 @@ function tagFilters() {
   paint(E.artistList, E.artistBox, rank(artists), "@", tr("artists"));
 }
 
+/* 下書きは編集者にだけ見せる。一覧や地図でも、以前の共有リンクから開いたときも同じ */
+function isShown(p) {
+  return S.role === "editor" || !p.draft;
+}
+
 function viewer() {
   if (S.curating) closeShowPanel();
   S.role = "viewer";
   if (!showNow()) S.show = "";
+  if (!S.spots.some((p) => p.id === S.selected && isShown(p))) S.selected = "";
   document.body.classList.remove("is-editor", "editor-open");
   document.body.classList.add("is-viewer");
   resetForm();
   closeMenu();
   render();
+  syncUrl();
 }
 
 function editor() {
@@ -1503,7 +1511,7 @@ function setGroup(id) {
 
 function groups() {
   const counts = new Map();
-  const rows = S.spots.filter((p) => S.role === "editor" || !p.draft);
+  const rows = S.spots.filter(isShown);
   rows.forEach((p) => {
     const key = gid(p.group || p.municipality?.ja);
     const entry = counts.get(key) || { n: 0, label: p.municipality?.[S.lang] || p.group || REGION[S.lang] };
@@ -1665,7 +1673,7 @@ function toggleTag(t) {
 }
 
 function renderDetail() {
-  const p = S.curating ? null : S.spots.find((x) => x.id === S.selected);
+  const p = S.curating ? null : S.spots.find((x) => x.id === S.selected && isShown(x));
   if (!p) {
     document.body.classList.remove("detail-open");
     E.detailPanel.hidden = true;
@@ -1882,7 +1890,7 @@ function videoStart(url) {
 function nearbySpots(p, n) {
   if (!valid(p.lat, p.lng)) return [];
   return S.spots
-    .filter((x) => x.id !== p.id && valid(x.lat, x.lng) && (S.role === "editor" || !x.draft))
+    .filter((x) => x.id !== p.id && valid(x.lat, x.lng) && isShown(x))
     .map((x) => ({ p: x, km: distanceKm(p.lat, p.lng, x.lat, x.lng) }))
     .sort((a, b) => a.km - b.km)
     .slice(0, n);
@@ -3511,8 +3519,7 @@ function txt(p, key) {
 function filtered(id = S.group) {
   const show = showNow();
   if (show) return showRows(show); /* 企画展の中では、企画した人が決めた順 */
-  let rows = S.spots;
-  if (S.role !== "editor") rows = rows.filter((p) => !p.draft);
+  let rows = S.spots.filter(isShown);
   if (id !== "all") rows = rows.filter((p) => gid(p.group || p.municipality?.ja) === id);
   if (S.tags.size) rows = rows.filter((p) => [...S.tags].every((t) => spotTags(p).includes(t)));
   const q = S.q.trim().toLowerCase();
@@ -3911,7 +3918,7 @@ function showNow() {
 function showRows(x) {
   if (!x) return [];
   return x.works.map((id) => S.spots.find((p) => p.id === id))
-    .filter((p) => p && (S.role === "editor" || !p.draft));
+    .filter((p) => p && isShown(p));
 }
 
 /* 企画展の欄。1つ開いているときは、美術館の紹介や検索と入れ替えて、その展覧会の入口にする */

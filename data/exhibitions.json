@@ -3,9 +3,8 @@
     "id": "show-sample-dusk",
     "title": "夕暮れを追って【Chasing the Dusk】",
     "curator": "見本",
-    "statement": "夕景の作品を、志賀町の巌門から輪島、珠洲を通って七尾まで、海沿いにたどります。\n\nこの趣旨文は見本です。誰に、どんな能登を見せたいか。なぜこの作品を、この順番で並べたのか。企画した人の言葉に書き換えてください。",
+    "statement": "夕景の作品を、輪島から珠洲を通って七尾まで、海沿いにたどります。\n\nこの趣旨文は見本です。誰に、どんな能登を見せたいか。なぜこの作品を、この順番で並べたのか。企画した人の言葉に書き換えてください。",
     "works": [
-      "spot-mr06zz2a-s15z6p",
       "spot-mwej84gh-legvi3",
       "spot-mweilwl7-sbnr88",
       "spot-mweilu87-ftjzjg",
@@ -17,7 +16,7 @@
     ],
     "draft": true,
     "createdAt": "2026-12-26T00:00:00.000Z",
-    "updatedAt": "2026-12-26T00:00:00.000Z"
+    "updatedAt": "2026-12-28T00:00:00.000Z"
   },
   {
     "id": "show-sample-prayer",
